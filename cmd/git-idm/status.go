@@ -133,14 +133,26 @@ func indent(s, prefix string) string {
 	return prefix + strings.ReplaceAll(s, "\n", "\n"+prefix)
 }
 
+const (
+	promptShow = "show"
+	promptHide = "hide"
+)
+
 func newPromptCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "prompt",
-		Short: "Print the identity name for custom prompts",
-		Args:  cobra.NoArgs,
+		Use:   "prompt [show|hide]",
+		Short: "Print the identity name for custom prompts, or hide it from the prompt",
+		Long: "With no argument, print the identity name for custom prompts.\n" +
+			"hide: remove the identity from the prompt in every shell. show: put it back.",
+		Example:   "  git-idm prompt hide\n  git-idm prompt show",
+		Args:      cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs),
+		ValidArgs: []string{promptShow, promptHide},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, res, err := current()
-			if err != nil {
+			if len(args) == 1 {
+				return setPromptVisible(cmd.OutOrStdout(), args[0] == promptShow)
+			}
+			c, res, err := current()
+			if err != nil || c.HidePrompt {
 				return nil
 			}
 			label := res.Identity
@@ -156,6 +168,23 @@ func newPromptCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func setPromptVisible(w io.Writer, visible bool) error {
+	c, err := config.Load()
+	if err != nil {
+		return err
+	}
+	c.HidePrompt = !visible
+	if err := c.Save(); err != nil {
+		return err
+	}
+	if visible {
+		fmt.Fprintln(w, "the prompt shows the identity")
+		return nil
+	}
+	fmt.Fprintln(w, "the prompt hides the identity (undo: git-idm prompt show)")
+	return nil
 }
 
 func bindHint(res resolve.Result) string {
@@ -201,7 +230,7 @@ func notes(c *config.Config, res resolve.Result) []string {
 			got = "(not set)"
 		}
 		fix := "open a new shell"
-		if os.Getenv(shell.SegmentVar) == "" {
+		if _, hook := os.LookupEnv(shell.SegmentVar); !hook {
 			fix = "the shell hook is not active: " + hookHint()
 		}
 		out = append(out, fmt.Sprintf("gh uses %s here, expected %s; %s", config.ContractHome(got), config.ContractHome(want), fix))

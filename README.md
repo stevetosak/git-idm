@@ -65,6 +65,7 @@ echo 'git-idm hook fish | source' >> ~/.config/fish/config.fish   # fish
 | `accept` | approve the commits that the last blocked push stopped (asks on the terminal, so agents cannot) |
 | `agent [install\|remove]` | print the rules for AI agents, or install them as a Claude Code skill |
 | `init`, `migrate` | import your old setup and repo authors, then remove them |
+| `prompt hide\|show` | hide the identity from the prompt in every shell, or show it again |
 | `update` | update to the latest release |
 
 Run `git-idm <command> --help` for flags and examples.
