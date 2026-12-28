@@ -72,7 +72,7 @@ func ParsePushInput(r io.Reader) ([]RefUpdate, error) {
 
 func CheckPush(p Push, updates []RefUpdate) ([]Problem, error) {
 	var problems []Problem
-	if p.Managed.GitHub || p.Managed.Azure {
+	if p.Managed.Any() {
 		transport, err := transportProblems(p)
 		if err != nil {
 			return nil, err
@@ -104,7 +104,7 @@ func transportProblems(p Push) ([]Problem, error) {
 			add(fmt.Sprintf("the remote URL names the user %s, but %s uses %s", u.User.Username(), p.Name, p.Identity.GHUser), "git remote set-url <remote> "+redact(u))
 		}
 	}
-	if p.Managed.GitHub && isSSHRemote(p.URL) {
+	if isSSHRemote(p.URL) {
 		for _, key := range []string{"GIT_SSH_COMMAND", "GIT_SSH"} {
 			if p.Getenv(key) != "" {
 				add(key+" is set, so git skips the git-idm SSH account check", "unset "+key)
@@ -127,7 +127,7 @@ func transportProblems(p Push) ([]Problem, error) {
 			add(e.key+" sends its own Authorization header, so git would not use the account of "+p.Name, "remove "+e.key+" ("+e.scope+" config)")
 		case e.scope != "command":
 		case e.key == "core.sshcommand":
-			if p.Managed.GitHub && e.value != gitgen.SSHWrapper(p.Bin, p.Name, p.Identity) {
+			if e.value != gitgen.SSHWrapper(p.Bin, p.Name, p.Identity) {
 				add("core.sshCommand is set for this git command only, so git skips the git-idm SSH account check", "run git without -c core.sshCommand=...")
 			}
 		case managed && strings.HasPrefix(e.key, "credential.") && applies(e.key):

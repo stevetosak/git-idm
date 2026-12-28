@@ -39,6 +39,10 @@ func ManagedBy(c *config.Config) Managed {
 	return Managed{GitHub: UsesGH(c), Azure: UsesAzure(c)}
 }
 
+func (m Managed) Any() bool {
+	return m.GitHub || m.Azure
+}
+
 func UsesAzure(c *config.Config) bool {
 	for _, id := range c.Identities {
 		if id.AzConfigDir != "" {
@@ -66,7 +70,7 @@ func IdentityEntries(name string, id config.Identity, bin string, managed Manage
 		)
 	}
 	switch {
-	case bin != "" && managed.GitHub:
+	case bin != "" && managed.Any():
 		entries = append(entries,
 			Entry{Section: "core", Key: "sshCommand", Value: SSHWrapper(bin, name, id)},
 			Entry{Section: "ssh", Key: "variant", Value: "ssh"},
@@ -174,10 +178,6 @@ func RenderBlock(c *config.Config, identityFile, protocolFile func(name string) 
 			b.WriteString("[credential \"https://github.com\"]\n")
 			kv(&b, "helper", "")
 			kv(&b, "helper", CredentialHelper(bin, ""))
-			b.WriteString("[core]\n")
-			kv(&b, "sshCommand", SSHWrapper(bin, "", config.Identity{}))
-			b.WriteString("[ssh]\n")
-			kv(&b, "variant", "ssh")
 		}
 		if bin != "" && UsesAzure(c) {
 			for _, url := range azauth.CredentialURLs {
@@ -185,6 +185,12 @@ func RenderBlock(c *config.Config, identityFile, protocolFile func(name string) 
 				kv(&b, "helper", "")
 				kv(&b, "helper", CredentialHelper(bin, ""))
 			}
+		}
+		if bin != "" && ManagedBy(c).Any() {
+			b.WriteString("[core]\n")
+			kv(&b, "sshCommand", SSHWrapper(bin, "", config.Identity{}))
+			b.WriteString("[ssh]\n")
+			kv(&b, "variant", "ssh")
 		}
 	}
 	rules := append([]config.Rule(nil), c.Rules...)

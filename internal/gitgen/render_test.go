@@ -102,8 +102,11 @@ func TestRenderAzureCredential(t *testing.T) {
 			t.Errorf("%s is missing in:\n%s\n%s", s, out, block)
 		}
 	}
-	if strings.Contains(out+block, "github.com") || strings.Contains(block, "sshCommand") {
-		t.Errorf("only Azure is managed: GitHub and SSH must stay as they are:\n%s\n%s", out, block)
+	if strings.Contains(out+block, "github.com") {
+		t.Errorf("only Azure is managed: no GitHub helper expected:\n%s\n%s", out, block)
+	}
+	if !strings.Contains(out, "ssh 'plain'") || !strings.Contains(block, "ssh ''") {
+		t.Errorf("Azure is managed: SSH must go through git-idm:\n%s\n%s", out, block)
 	}
 }
 

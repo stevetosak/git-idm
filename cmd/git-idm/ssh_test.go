@@ -162,3 +162,56 @@ func TestSSHAgentResultIsNeverCached(t *testing.T) {
 		t.Fatalf("agent keys can change, want a check per push, got %d", len(stub.calls))
 	}
 }
+
+func TestSSHRefusesAzurePush(t *testing.T) {
+	azurePush := "git-receive-pack 'v3/contoso/p/r'"
+	setAzure := func(t *testing.T, keepGitHub bool) {
+		t.Helper()
+		c, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, id := range c.Identities {
+			if !keepGitHub {
+				id.GHUser, id.GHConfigDir = "", ""
+			}
+			if name == "work" {
+				id.AzUser, id.AzConfigDir = "w@x.example", "~/az"
+			}
+			c.Identities[name] = id
+		}
+		if err := c.Save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	push := func(command string) error {
+		_, err := sshArgs("work", []string{"git@ssh.dev.azure.com", command}, "/usr/bin/ssh")
+		return err
+	}
+
+	_, stub := sshSandbox(t)
+	stub.hostname = "ssh.dev.azure.com"
+	if err := push(azurePush); err != nil {
+		t.Fatalf("no identity has an Azure login: the push must run: %v", err)
+	}
+	setAzure(t, true)
+	for _, host := range []string{"ssh.dev.azure.com", "vs-ssh.visualstudio.com"} {
+		stub.hostname = host
+		err := push(azurePush)
+		if err == nil || !strings.Contains(err.Error(), "so the push stops here\n  fix: git remote set-url <remote> https://dev.azure.com/contoso/p/_git/r") {
+			t.Fatalf("%s: %v", host, err)
+		}
+	}
+	if err := push("git-receive-pack 'odd'"); err == nil || !strings.Contains(err.Error(), "<https URL of the repo>") {
+		t.Fatalf("odd path: %v", err)
+	}
+	if err := push("git-upload-pack 'v3/contoso/p/r'"); err != nil {
+		t.Fatalf("fetch must run: %v", err)
+	}
+
+	setAzure(t, false)
+	stub.hostname, stub.login = "github.com", "martin"
+	if err := push(pushCmd); err != nil || len(stub.calls) != 0 {
+		t.Fatalf("only Azure is managed: GitHub must not be checked: %v %v", err, stub.calls)
+	}
+}

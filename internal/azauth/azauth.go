@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -28,11 +29,26 @@ var (
 	CredentialURLs = []string{"https://" + devOpsHost, "https://*" + legacyHostSuffix}
 	Timeout        = 60 * time.Second
 	utf8BOM        = []byte("\xef\xbb\xbf")
+
+	sshHosts           = map[string]bool{"ssh.dev.azure.com": true, "vs-ssh.visualstudio.com": true}
+	sshRepoPathPattern = regexp.MustCompile(`^/?v3/([A-Za-z0-9._%-]+)/([A-Za-z0-9._%-]+)/([A-Za-z0-9._%-]+)/?$`)
 )
 
 func IsHost(host string) bool {
 	host = strings.ToLower(host)
 	return host == devOpsHost || strings.HasSuffix(host, legacyHostSuffix)
+}
+
+func IsSSHHost(host string) bool {
+	return sshHosts[strings.ToLower(host)]
+}
+
+func HTTPSRemote(sshRepoPath string) string {
+	m := sshRepoPathPattern.FindStringSubmatch(sshRepoPath)
+	if m == nil {
+		return ""
+	}
+	return "https://" + devOpsHost + "/" + m[1] + "/" + m[2] + "/_git/" + m[3]
 }
 
 func CredentialKeyApplies(urlPattern string) bool {

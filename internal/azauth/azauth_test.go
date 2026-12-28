@@ -20,6 +20,21 @@ func TestIsHost(t *testing.T) {
 	}
 }
 
+func TestHTTPSRemote(t *testing.T) {
+	for path, want := range map[string]string{
+		"v3/contoso/My%20Project/repo": "https://dev.azure.com/contoso/My%20Project/_git/repo",
+		"/v3/contoso/p/r":              "https://dev.azure.com/contoso/p/_git/r",
+		"v3/contoso/p":                 "",
+		"v3/contoso/p/r; rm -rf x":     "",
+		"v3/contoso/p/r\x1b[31m":       "",
+		"contoso/p/r":                  "",
+	} {
+		if got := HTTPSRemote(path); got != want {
+			t.Errorf("HTTPSRemote(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestUserFromConfigDir(t *testing.T) {
 	profile := `{"subscriptions": [
 		{"id": "1", "isDefault": false, "user": {"name": "other@x.example", "type": "user"}},

@@ -216,7 +216,8 @@ func TestPushTransportAzure(t *testing.T) {
 		{name: "gh helper on Azure", url: azureURL, managed: both, config: [][2]string{{"credential.https://dev.azure.com.helper", "!gh auth git-credential"}}, want: "can give another Azure account"},
 		{name: "Azure override does not hide a GitHub helper", url: "https://github.com/o/r.git", managed: both,
 			config: [][2]string{{"credential.https://github.com.helper", "store"}, {"credential.https://dev.azure.com.helper", ""}, {"credential.https://dev.azure.com.helper", own}}, want: "can give another GitHub account"},
-		{name: "own ssh command, only Azure managed", url: "git@github.com:o/r.git", managed: azureOnly, env: map[string]string{"GIT_SSH_COMMAND": "ssh"}, config: [][2]string{{"core.sshCommand", "ssh"}}},
+		{name: "GIT_SSH_COMMAND, only Azure managed", url: "git@ssh.dev.azure.com:v3/contoso/p/r", managed: azureOnly, env: map[string]string{"GIT_SSH_COMMAND": "ssh"}, want: "GIT_SSH_COMMAND is set"},
+		{name: "command line sshCommand, only Azure managed", url: "git@ssh.dev.azure.com:v3/contoso/p/r", managed: azureOnly, config: [][2]string{{"core.sshCommand", "ssh"}}, want: "core.sshCommand is set for this git command only"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
