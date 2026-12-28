@@ -51,7 +51,7 @@ func TestRenderIdentityQuoting(t *testing.T) {
 	out := RenderIdentity("jo", config.Identity{
 		Name: `Jo "JJ" \ Doe ; # x`, Email: "jo@x.example",
 		SSHKey: "~/.ssh/it's key", Protocol: config.ProtocolSSH, GHConfigDir: "~/.config/gh-p",
-	}, "/opt/my bin/git-idm", false)
+	}, "/opt/my bin/git-idm", Managed{})
 	for _, want := range []string{
 		`name = "Jo \"JJ\" \\ Doe ; # x"`,
 		`sshCommand = "ssh -i '/h/u/.ssh/it'\\''s key' -o IdentitiesOnly=yes"`,
@@ -78,11 +78,32 @@ func TestRenderIdentityQuoting(t *testing.T) {
 
 func TestRenderIdentityStrictCredential(t *testing.T) {
 	plain := config.Identity{Name: "P", Email: "p@x.example"}
-	if out := RenderIdentity("plain", plain, "/bin/git-idm", false); strings.Contains(out, "credential") {
+	if out := RenderIdentity("plain", plain, "/bin/git-idm", Managed{}); strings.Contains(out, "credential") {
 		t.Errorf("no gh in the config: no helper expected:\n%s", out)
 	}
-	if out := RenderIdentity("plain", plain, "/bin/git-idm", true); !strings.Contains(out, "credential 'plain'") {
+	if out := RenderIdentity("plain", plain, "/bin/git-idm", Managed{GitHub: true}); !strings.Contains(out, "credential 'plain'") {
 		t.Errorf("gh in the config: every identity needs the helper:\n%s", out)
+	}
+}
+
+func TestRenderAzureCredential(t *testing.T) {
+	plain := config.Identity{Name: "P", Email: "p@x.example"}
+	sections := []string{`[credential "https://dev.azure.com"]`, `[credential "https://*.visualstudio.com"]`}
+	if out := RenderIdentity("plain", plain, "/bin/git-idm", Managed{GitHub: true}); strings.Contains(out, "azure") {
+		t.Errorf("no Azure in the config: no Azure helper expected:\n%s", out)
+	}
+	out := RenderIdentity("plain", plain, "/bin/git-idm", Managed{Azure: true})
+	c := config.New()
+	c.Identities["work"] = config.Identity{Name: "W", Email: "w@x.example", AzConfigDir: "~/az"}
+	path := func(n string) string { return n }
+	block := RenderBlock(c, path, path, "/hooks", "/bin/git-idm")
+	for _, s := range sections {
+		if !strings.Contains(out, s) || !strings.Contains(block, s) {
+			t.Errorf("%s is missing in:\n%s\n%s", s, out, block)
+		}
+	}
+	if strings.Contains(out+block, "github.com") || strings.Contains(block, "sshCommand") {
+		t.Errorf("only Azure is managed: GitHub and SSH must stay as they are:\n%s\n%s", out, block)
 	}
 }
 

@@ -65,6 +65,8 @@ func newEditCmd() *cobra.Command {
 				{"signing-key", &id.SigningKey, v.SigningKey, looksLikePath(v.SigningKey)},
 				{"gh-user", &id.GHUser, v.GHUser, false},
 				{"gh-config-dir", &id.GHConfigDir, v.GHConfigDir, true},
+				{"az-user", &id.AzUser, v.AzUser, false},
+				{"az-config-dir", &id.AzConfigDir, v.AzConfigDir, true},
 				{"color", &id.Color, v.Color, false},
 			} {
 				if err := set(s.flag, s.dst, s.value, s.path); err != nil {
@@ -99,6 +101,8 @@ func newEditCmd() *cobra.Command {
 	f.StringVar(&v.SigningKey, "signing-key", "", "SSH public key file or GPG key ID that signs commits (empty to stop signing)")
 	f.StringVar(&v.GHUser, "gh-user", "", "GitHub login")
 	f.StringVar(&v.GHConfigDir, "gh-config-dir", "", "gh config directory")
+	f.StringVar(&v.AzUser, "az-user", "", "Azure account, for Azure DevOps repos")
+	f.StringVar(&v.AzConfigDir, "az-config-dir", "", "az config directory, for Azure DevOps repos")
 	f.StringVar(&protocol, "protocol", "", "git protocol for GitHub: https or ssh")
 	f.StringVar(&v.Color, "color", "", "prompt color")
 	f.BoolVar(&makeDefault, "default", false, "use when no rule matches")

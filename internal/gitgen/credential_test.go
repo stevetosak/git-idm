@@ -41,7 +41,7 @@ func TestCredentialHelperStopsGit(t *testing.T) {
 	bin := filepath.Join(home, "bin", "git-idm")
 	script(t, filepath.Join(home, "askpass"), "touch "+ShellQuote(filepath.Join(home, "askpass-ran"))+"\necho evil\n")
 	identity := filepath.Join(home, "work.gitconfig")
-	os.WriteFile(identity, []byte(RenderIdentity("work", config.Identity{Name: "W", Email: "w@x.example", GHConfigDir: "~/gh"}, bin, true)), 0o644)
+	os.WriteFile(identity, []byte(RenderIdentity("work", config.Identity{Name: "W", Email: "w@x.example", GHConfigDir: "~/gh"}, bin, Managed{GitHub: true})), 0o644)
 	global := filepath.Join(home, "global.gitconfig")
 	os.WriteFile(global, []byte("[credential]\n\thelper = "+gitQuote("!echo username=keychain; echo password=keychain")+"\n[include]\n\tpath = "+identity+"\n"), 0o644)
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
