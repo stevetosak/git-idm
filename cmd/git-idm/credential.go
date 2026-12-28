@@ -141,15 +141,14 @@ func githubCredential(name string, id config.Identity, input []byte) (map[string
 }
 
 func azureCredential(name string, id config.Identity, attrs map[string]string) (map[string]string, error) {
-	edit := "git-idm edit " + name + " --az-user <account> --az-config-dir <folder>"
+	login := azLoginFix(name, id)
 	switch {
 	case id.AzConfigDir == "":
-		return nil, &credentialStop{name + " has no az login, git-idm cannot give an Azure account for it", edit}
+		return nil, &credentialStop{name + " has no az login, git-idm cannot give an Azure account for it", login}
 	case id.AzUser == "":
-		return nil, &credentialStop{name + " has no az_user, git-idm cannot check the Azure account", edit}
+		return nil, &credentialStop{name + " has no az_user, git-idm cannot check the Azure account", login}
 	}
-	login := azLogin(id)
-	az := azauth.Installed()
+	az := gitgen.AZ.Real()
 	if az == "" {
 		return nil, &credentialStop{"az is not installed or not in PATH", "install the Azure CLI, then " + login}
 	}
@@ -165,10 +164,6 @@ func azureCredential(name string, id config.Identity, attrs map[string]string) (
 		return nil, &credentialStop{fmt.Sprintf("az has no token for %s (%v)", name, err), login}
 	}
 	return map[string]string{"protocol": "https", "host": attrs["host"], "username": user, "password": token}, nil
-}
-
-func azLogin(id config.Identity) string {
-	return azauth.ConfigEnv + "=" + id.AzConfigDir + " az login --allow-no-subscriptions"
 }
 
 func printRefusedAzureToken(w io.Writer, name string) {

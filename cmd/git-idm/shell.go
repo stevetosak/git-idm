@@ -29,7 +29,7 @@ func newHookCmd() *cobra.Command {
 			"  echo 'eval \"$(git-idm hook bash)\"' >> ~/.bashrc\n" +
 			"  echo 'git-idm hook fish | source' >> ~/.config/fish/config.fish",
 		Short:     "Print the shell hook for zsh, bash or fish",
-		Long:      "The hook sets GH_CONFIG_DIR when you change folders, makes git-idm use work, and shows the identity in the prompt.",
+		Long:      "The hook sets GH_CONFIG_DIR and AZURE_CONFIG_DIR when you change folders, makes git-idm use work, and shows the identity in the prompt.",
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{string(shell.Zsh), string(shell.Bash), string(shell.Fish)},
 		RunE: func(cmd *cobra.Command, args []string) error {

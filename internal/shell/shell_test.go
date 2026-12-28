@@ -63,3 +63,30 @@ func TestFishOutput(t *testing.T) {
 		t.Errorf("Sync without identity: %q", got)
 	}
 }
+
+func TestSyncAzure(t *testing.T) {
+	t.Setenv(AzDirEnv, "")
+	c := config.New()
+	c.HidePrompt = true
+	c.Identities["work"] = config.Identity{Name: "W", Email: "w@x.example", AzConfigDir: "/h/az"}
+	c.Identities["plain"] = config.Identity{Name: "P", Email: "p@x.example"}
+	at := func(name string) string {
+		return Sync(Bash, c, resolve.Result{Identity: name, Source: resolve.SourceRule})
+	}
+	head, tail := "unset GH_CONFIG_DIR _GIT_IDM_GH_DIR\n", "export _GIT_IDM_SEGMENT=''\n"
+	leave := "unset AZURE_CONFIG_DIR _GIT_IDM_AZ_DIR\n"
+	if got, want := at("work"), head+"export AZURE_CONFIG_DIR='/h/az'\nexport _GIT_IDM_AZ_DIR='/h/az'\n"+tail; got != want {
+		t.Errorf("work:\n got  %q\n want %q", got, want)
+	}
+	if got, want := at("plain"), head+leave+tail; got != want {
+		t.Errorf("plain:\n got  %q\n want %q", got, want)
+	}
+	delete(c.Identities, "work")
+	if got, want := at("plain"), head+tail; got != want {
+		t.Errorf("no Azure: the user's own AZURE_CONFIG_DIR must stay:\n got  %q\n want %q", got, want)
+	}
+	t.Setenv(AzDirEnv, "/h/az")
+	if got, want := at("plain"), head+leave+tail; got != want {
+		t.Errorf("Azure was removed: an open shell must be cleaned:\n got  %q\n want %q", got, want)
+	}
+}

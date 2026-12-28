@@ -56,14 +56,6 @@ func CredentialKeyApplies(urlPattern string) bool {
 	return strings.Contains(urlPattern, devOpsHost) || strings.Contains(urlPattern, legacyHostSuffix)
 }
 
-func Installed() string {
-	path, err := exec.LookPath("az")
-	if err != nil {
-		return ""
-	}
-	return path
-}
-
 func UserFromConfigDir(dir string) string {
 	path := filepath.Join(config.ExpandHome(dir), "azureProfile.json")
 	info, err := os.Stat(path)

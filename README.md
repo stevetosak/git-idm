@@ -87,7 +87,9 @@ AZURE_CONFIG_DIR=~/.config/git-idm/az/work az login --allow-no-subscriptions
 git-idm edit work --az-user you@company.com --az-config-dir ~/.config/git-idm/az/work
 ```
 
-When one identity has an Azure account, git stops on Azure remotes in the folders of identities that have none. Use HTTPS remotes: Azure does not tell which account an SSH key belongs to, so git-idm refuses SSH pushes to it. The `az` command itself does not follow the folder yet.
+When one identity has an Azure account, git stops on Azure remotes in the folders of identities that have none. Use HTTPS remotes: Azure does not tell which account an SSH key belongs to, so git-idm refuses SSH pushes to it.
+
+The `az` command follows the folder like `gh` does: the shell hook sets `AZURE_CONFIG_DIR`, and a shim in `~/.local/bin` does it for programs that do not run the hook. This holds for every `az` command, not only for DevOps. In a folder with an identity, the shim refuses `az` (except `login`, `logout`, `config`, `configure`, `extension`, `upgrade` and `version`) when it is logged in to another account, when the identity has no Azure account, or when `AZURE_DEVOPS_EXT_PAT` is set. Skip the check once with `GIT_IDM_AZ_CHECK=0`. The token of `az devops login` is stored per organization and not per folder, and `az` can fall back to it, so use `az login`.
 
 ## AI agents
 
@@ -116,6 +118,7 @@ Set `GIT_IDM_NO_UPDATE_CHECK=1` to turn off the daily check.
 ```sh
 rm ~/.local/bin/git-idm
 rm ~/.local/bin/gh        # the gh shim, only if git-idm made it
+rm ~/.local/bin/az        # the az shim, only if git-idm made it
 rm -rf ~/.config/git-idm
 ```
 
