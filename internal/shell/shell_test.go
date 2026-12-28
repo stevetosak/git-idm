@@ -29,6 +29,25 @@ func TestSegment(t *testing.T) {
 			t.Errorf("Segment(%+v) = %q, want %q", tc.res, got, tc.want)
 		}
 	}
+	c.HidePrompt = true
+	for _, tc := range cases {
+		for _, sh := range Supported {
+			if got := Segment(sh, c, tc.res); got != "" {
+				t.Errorf("hidden Segment(%s, %+v) = %q, want empty", sh, tc.res, got)
+			}
+		}
+	}
+}
+
+func TestHiddenPromptKeepsGHAndExportsEmptySegment(t *testing.T) {
+	c := config.New()
+	c.HidePrompt = true
+	c.Identities["work"] = config.Identity{Name: "W", Email: "w@x.example", GHConfigDir: "/h/gh-work"}
+	res := resolve.Result{Identity: "work", Source: resolve.SourceRule}
+	want := "export GH_CONFIG_DIR='/h/gh-work'\nexport _GIT_IDM_GH_DIR='/h/gh-work'\nexport _GIT_IDM_SEGMENT=''\n"
+	if got := Sync(Bash, c, res); got != want {
+		t.Errorf("Sync:\n got  %q\n want %q", got, want)
+	}
 }
 
 func TestFishOutput(t *testing.T) {

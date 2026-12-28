@@ -49,6 +49,7 @@ const (
 type Config struct {
 	Default    string              `toml:"default"`
 	Guard      GuardMode           `toml:"guard,omitempty"`
+	HidePrompt bool                `toml:"hide_prompt,omitempty"`
 	Identities map[string]Identity `toml:"identities"`
 	Rules      []Rule              `toml:"rules"`
 }

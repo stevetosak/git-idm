@@ -91,6 +91,9 @@ func clearOverride(sh Shell) string {
 }
 
 func Segment(sh Shell, c *config.Config, res resolve.Result) string {
+	if c.HidePrompt {
+		return ""
+	}
 	if res.Identity == "" {
 		if res.Source == resolve.SourceNone && len(c.Identities) > 0 {
 			return paint(sh, "no identity", "red", true)
