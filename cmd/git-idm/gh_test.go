@@ -42,11 +42,11 @@ func TestFindGHSkipsShimAndSelf(t *testing.T) {
 	executable(t, real)
 
 	path := strings.Join([]string{"relative", filepath.Join(dir, "shim"), filepath.Join(dir, "bin"), filepath.Join(dir, "noexec"), filepath.Join(dir, "real")}, string(os.PathListSeparator))
-	got, err := gitgen.FindGH(path, shim, self)
+	got, err := gitgen.GH.Find(path, shim, self)
 	if err != nil || got != real {
 		t.Fatalf("findGH = %q, %v; want %q", got, err, real)
 	}
-	if _, err := gitgen.FindGH(filepath.Join(dir, "shim"), shim); err == nil {
+	if _, err := gitgen.GH.Find(filepath.Join(dir, "shim"), shim); err == nil {
 		t.Fatal("want an error when only the shim is in PATH")
 	}
 }
@@ -131,7 +131,7 @@ func TestGHEnvFollowsFolder(t *testing.T) {
 		if tc.hookSet != "" {
 			environ = append(environ, shell.GHDirEnv+"="+tc.hookSet)
 		}
-		got, _ := ghEnv(environ)
+		got, _ := ghTool.env(nil, environ)
 		if dir := ghConfigDir(got); dir != tc.want {
 			t.Errorf("%s inherited %q override %q: GH_CONFIG_DIR = %s, want %s", tc.dir, tc.inherited, tc.override, dir, tc.want)
 		}
@@ -153,9 +153,9 @@ func runGH(t *testing.T, args ...string) (*ghRun, error) {
 	executable(t, real)
 	t.Setenv("PATH", filepath.Dir(real))
 	run := &ghRun{}
-	old := execGH
-	t.Cleanup(func() { execGH = old })
-	execGH = func(path string, argv, env []string) error {
+	old := execTool
+	t.Cleanup(func() { execTool = old })
+	execTool = func(path string, argv, env []string) error {
 		if path != real {
 			t.Errorf("exec %s, want %s", path, real)
 		}

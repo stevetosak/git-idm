@@ -53,7 +53,7 @@ func actions(changes []Change, path string) string {
 
 func TestApplyWritesAndRemovesShim(t *testing.T) {
 	_, a, c := shimSetup(t)
-	shim := a.ShimPath()
+	shim := a.ShimPath(GH)
 
 	changes, err := a.Apply(c)
 	if err != nil || actions(changes, shim) != "created" {
@@ -77,12 +77,12 @@ func TestApplyWritesAndRemovesShim(t *testing.T) {
 
 func TestApplyKeepsForeignGH(t *testing.T) {
 	_, a, c := shimSetup(t)
-	script(t, a.ShimPath(), "echo mine\n")
+	script(t, a.ShimPath(GH), "echo mine\n")
 	changes, err := a.Apply(c)
-	if err != nil || !strings.HasPrefix(actions(changes, a.ShimPath()), "kept") {
+	if err != nil || !strings.HasPrefix(actions(changes, a.ShimPath(GH)), "kept") {
 		t.Fatalf("%v %+v", err, changes)
 	}
-	if data, _ := os.ReadFile(a.ShimPath()); string(data) != "#!/bin/sh\necho mine\n" {
+	if data, _ := os.ReadFile(a.ShimPath(GH)); string(data) != "#!/bin/sh\necho mine\n" {
 		t.Fatalf("foreign gh changed: %q", data)
 	}
 }
@@ -92,7 +92,7 @@ func TestApplySkipsShimWithoutRealGH(t *testing.T) {
 	os.Remove(filepath.Join(home, "real", "gh"))
 	t.Setenv("PATH", a.BinDir+":"+filepath.Join(home, "real"))
 	changes, err := a.Apply(c)
-	if err != nil || actions(changes, a.ShimPath()) != "" {
+	if err != nil || actions(changes, a.ShimPath(GH)) != "" {
 		t.Fatalf("%v %+v", err, changes)
 	}
 }
@@ -103,7 +103,7 @@ func TestShimRunsGitIDMOrFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := exec.Command("gh", "pr", "create", "--title", "a b").CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "git-idm gh pr create --title a b shim="+a.ShimPath() {
+	if err != nil || strings.TrimSpace(string(out)) != "git-idm gh pr create --title a b shim="+a.ShimPath(GH) {
 		t.Fatalf("shim: %v %q", err, out)
 	}
 
@@ -153,5 +153,30 @@ func TestApplyRefreshesAgentSkill(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(a.SkillPath); string(data) != agent.Skill() {
 		t.Error("skill not refreshed")
+	}
+}
+
+func TestApplyWritesAzShimOnlyForAzure(t *testing.T) {
+	home, a, c := shimSetup(t)
+	shim := a.ShimPath(AZ)
+	script(t, filepath.Join(home, "real", "az"), `echo "real az $*"`+"\n")
+	if changes, err := a.Apply(c); err != nil || actions(changes, shim) != "" {
+		t.Fatalf("no Azure login: %v %+v", err, changes)
+	}
+	c.Identities["azure"] = config.Identity{Name: "A", Email: "a@x.example", AzConfigDir: "~/az"}
+	changes, err := a.Apply(c)
+	if err != nil || actions(changes, shim) != "created" || actions(changes, a.ShimPath(GH)) != "" {
+		t.Fatalf("%v %+v", err, changes)
+	}
+	out, err := exec.Command("az", "repos", "list").CombinedOutput()
+	if err != nil || !strings.HasPrefix(string(out), "git-idm az repos list") {
+		t.Fatalf("shim: %v %q", err, out)
+	}
+	if got := AZ.Real(); got != filepath.Join(home, "real", "az") {
+		t.Fatalf("real az = %q", got)
+	}
+	delete(c.Identities, "azure")
+	if changes, _ := a.Apply(c); actions(changes, shim) != "removed" || actions(changes, a.ShimPath(GH)) != "" {
+		t.Fatalf("Azure removed: %+v", changes)
 	}
 }

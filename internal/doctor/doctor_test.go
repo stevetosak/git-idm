@@ -251,13 +251,13 @@ func TestDoctorChecksGHShim(t *testing.T) {
 	}
 
 	check(other, "gh shim is missing", Warn)
-	os.WriteFile(a.ShimPath(), []byte(gitgen.RenderShim(a.Bin)), 0o755)
-	check(a.ShimPath(), "gh follows the folder in all programs (~/.local/bin/gh)", OK)
+	os.WriteFile(a.ShimPath(gitgen.GH), []byte(gitgen.RenderShim(a.Bin, gitgen.GH)), 0o755)
+	check(a.ShimPath(gitgen.GH), "gh follows the folder in all programs (~/.local/bin/gh)", OK)
 	check(other, "gh in PATH is ~/brew/gh, not the git-idm shim", Warn)
-	os.WriteFile(a.ShimPath(), []byte(gitgen.RenderShim("/old/git-idm")), 0o755)
-	check(a.ShimPath(), "gh shim is out of date", Warn)
-	os.WriteFile(a.ShimPath(), []byte("#!/bin/sh\n"), 0o755)
-	check(a.ShimPath(), "~/.local/bin/gh is not made by git-idm", Info)
+	os.WriteFile(a.ShimPath(gitgen.GH), []byte(gitgen.RenderShim("/old/git-idm", gitgen.GH)), 0o755)
+	check(a.ShimPath(gitgen.GH), "gh shim is out of date", Warn)
+	os.WriteFile(a.ShimPath(gitgen.GH), []byte("#!/bin/sh\n"), 0o755)
+	check(a.ShimPath(gitgen.GH), "~/.local/bin/gh is not made by git-idm", Info)
 }
 
 func TestDoctorWarnsAboutDefaultGHLogin(t *testing.T) {
@@ -271,5 +271,29 @@ func TestDoctorWarnsAboutDefaultGHLogin(t *testing.T) {
 	}
 	if ch := find(checks, "old uses the default gh folder"); ch == nil || ch.Level != Warn {
 		t.Errorf("identity on the default folder: got %+v", ch)
+	}
+}
+
+func TestDoctorChecksAzShimAndFolder(t *testing.T) {
+	home, c, a := setup(t)
+	a.BinDir = filepath.Join(home, ".local", "bin")
+	os.MkdirAll(a.BinDir, 0o755)
+	run := func() []Check {
+		return Run(c, a, resolve.Result{Identity: "azure"}, Env{Getenv: func(string) string { return "" },
+			LookPath: func(name string) (string, error) { return filepath.Join(a.BinDir, name), nil }})
+	}
+	if ch := find(run(), "az shim"); ch != nil {
+		t.Errorf("no Azure account: %+v", ch)
+	}
+	c.Identities["azure"] = config.Identity{Name: "A", Email: "a@x.example", AzConfigDir: "~/az", AzUser: "a@x.example"}
+	if ch := find(run(), "az shim is missing"); ch == nil || ch.Level != Warn {
+		t.Errorf("missing shim: %+v", ch)
+	}
+	if ch := find(run(), "AZURE_CONFIG_DIR in this shell"); ch == nil || ch.Level != Warn {
+		t.Errorf("wrong folder in this shell: %+v", ch)
+	}
+	os.WriteFile(a.ShimPath(gitgen.AZ), []byte(gitgen.RenderShim(a.Bin, gitgen.AZ)), 0o755)
+	if ch := find(run(), "az follows the folder in all programs (~/.local/bin/az)"); ch == nil || ch.Level != OK {
+		t.Errorf("good shim: %+v", ch)
 	}
 }

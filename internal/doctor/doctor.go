@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
 	"github.com/stevetosak/git-idm/internal/ghauth"
 	"github.com/stevetosak/git-idm/internal/gitgen"
@@ -82,16 +83,20 @@ func Run(c *config.Config, a *gitgen.Applier, res resolve.Result, env Env) []Che
 
 	checks = append(checks, guardChecks(c, a, string(global))...)
 
-	checks = append(checks, shimChecks(c, a, env.LookPath)...)
+	for _, t := range gitgen.Tools {
+		checks = append(checks, shimChecks(c, a, t, env.LookPath)...)
+	}
 
 	if env.ShellHook {
 		add(OK, "", "shell hook is active")
 	} else {
 		add(Warn, env.HookHint, "shell hook is not active in this shell (gh and the prompt do not follow the directory)")
 	}
-	if want := config.ExpandHome(c.Identities[res.Identity].GHConfigDir); want != "" {
-		if got := env.Getenv("GH_CONFIG_DIR"); got != want {
-			add(Warn, "open a new shell", "GH_CONFIG_DIR in this shell is %q, %s expects %s", got, res.Identity, config.ContractHome(want))
+	here := c.Identities[res.Identity]
+	for _, v := range [][2]string{{"GH_CONFIG_DIR", here.GHConfigDir}, {azauth.ConfigEnv, here.AzConfigDir}} {
+		want := config.ExpandHome(v[1])
+		if got := env.Getenv(v[0]); want != "" && got != want {
+			add(Warn, "open a new shell", "%s in this shell is %q, %s expects %s", v[0], got, res.Identity, config.ContractHome(want))
 		}
 	}
 	if res.Source == resolve.SourceOverride {
@@ -254,31 +259,31 @@ func checkTokens(c *config.Config, fetch func(string) (ghauth.Account, error)) m
 	return results
 }
 
-func shimChecks(c *config.Config, a *gitgen.Applier, lookPath func(string) (string, error)) []Check {
-	shim := a.ShimPath()
-	if shim == "" || lookPath == nil || !gitgen.UsesGH(c) {
+func shimChecks(c *config.Config, a *gitgen.Applier, t gitgen.Tool, lookPath func(string) (string, error)) []Check {
+	shim := a.ShimPath(t)
+	if shim == "" || lookPath == nil || !t.Used(c) {
 		return nil
 	}
 	path := config.ContractHome(shim)
-	found, err := lookPath("gh")
+	found, err := lookPath(t.Name)
 	if err != nil {
 		return nil
 	}
 	_, statErr := os.Lstat(shim)
 	switch {
 	case statErr != nil:
-		return []Check{{Level: Warn, Text: "gh shim is missing: gh outside the shell hook (scripts, editors, AI agents) uses the wrong login", Fix: "git-idm apply"}}
+		return []Check{{Level: Warn, Text: t.Name + " shim is missing: " + t.Name + " outside the shell hook (scripts, editors, AI agents) uses the wrong login", Fix: "git-idm apply"}}
 	case !gitgen.IsShim(shim):
-		return []Check{{Level: Info, Text: path + " is not made by git-idm: gh outside the shell hook does not follow the folder"}}
+		return []Check{{Level: Info, Text: path + " is not made by git-idm: " + t.Name + " outside the shell hook does not follow the folder"}}
 	}
-	if data, _ := os.ReadFile(shim); string(data) != gitgen.RenderShim(a.Bin) {
-		return []Check{{Level: Warn, Text: "gh shim is out of date", Fix: "git-idm apply"}}
+	if data, _ := os.ReadFile(shim); string(data) != gitgen.RenderShim(a.Bin, t) {
+		return []Check{{Level: Warn, Text: t.Name + " shim is out of date", Fix: "git-idm apply"}}
 	}
 	if real, err := filepath.EvalSymlinks(found); err != nil || !gitgen.IsShim(real) {
-		return []Check{{Level: Warn, Text: fmt.Sprintf("gh in PATH is %s, not the git-idm shim", config.ContractHome(found)),
+		return []Check{{Level: Warn, Text: fmt.Sprintf("%s in PATH is %s, not the git-idm shim", t.Name, config.ContractHome(found)),
 			Fix: "put " + config.ContractHome(a.BinDir) + " first in PATH"}}
 	}
-	return []Check{{Level: OK, Text: "gh follows the folder in all programs (" + path + ")"}}
+	return []Check{{Level: OK, Text: t.Name + " follows the folder in all programs (" + path + ")"}}
 }
 
 func guardChecks(c *config.Config, a *gitgen.Applier, global string) []Check {

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
 	"github.com/stevetosak/git-idm/internal/gitgen"
 	"github.com/stevetosak/git-idm/internal/resolve"
@@ -33,22 +34,30 @@ func Parse(name string) (Shell, error) {
 const (
 	SegmentVar = "_GIT_IDM_SEGMENT"
 	GHDirEnv   = "_GIT_IDM_GH_DIR"
+	AzDirEnv   = "_GIT_IDM_AZ_DIR"
 	ghEnv      = "GH_CONFIG_DIR"
 	countEnv   = "GIT_CONFIG_COUNT"
 )
 
 func Sync(sh Shell, c *config.Config, res resolve.Result) string {
 	var b strings.Builder
-	id, known := c.Identities[res.Identity]
-	if known && id.GHConfigDir != "" {
-		dir := config.ExpandHome(id.GHConfigDir)
-		export(sh, &b, ghEnv, dir)
-		export(sh, &b, GHDirEnv, dir)
-	} else {
-		unset(sh, &b, ghEnv, GHDirEnv)
+	id := c.Identities[res.Identity]
+	syncDir(sh, &b, id.GHConfigDir, ghEnv, GHDirEnv)
+	if gitgen.UsesAzure(c) || os.Getenv(AzDirEnv) != "" {
+		syncDir(sh, &b, id.AzConfigDir, azauth.ConfigEnv, AzDirEnv)
 	}
 	export(sh, &b, SegmentVar, Segment(sh, c, res))
 	return b.String()
+}
+
+func syncDir(sh Shell, b *strings.Builder, dir, configEnv, markerEnv string) {
+	if dir == "" {
+		unset(sh, b, configEnv, markerEnv)
+		return
+	}
+	dir = config.ExpandHome(dir)
+	export(sh, b, configEnv, dir)
+	export(sh, b, markerEnv, dir)
 }
 
 func Use(sh Shell, c *config.Config, name string, res resolve.Result) (string, error) {

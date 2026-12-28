@@ -8,7 +8,7 @@ import (
 
 const agentHint = "  agents:    do not go around this check. Show this message to the user."
 
-var guardCommands = map[string]bool{"gh": true, "ssh": true}
+var guardCommands = map[string]bool{"gh": true, "az": true, "ssh": true}
 
 func agentNote(cmd *cobra.Command, err error) string {
 	if err == nil {

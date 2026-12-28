@@ -113,12 +113,16 @@ func (a *Applier) Apply(c *config.Config) ([]Change, error) {
 	if err != nil {
 		return changes, err
 	}
-	shim, err := a.syncShim(c)
-	changes = append(changes, shim...)
-	if err != nil {
-		return changes, err
+	shims := 0
+	for _, t := range Tools {
+		shim, err := a.syncShim(c, t)
+		changes = append(changes, shim...)
+		if err != nil {
+			return changes, err
+		}
+		shims += len(shim)
 	}
-	if len(shim) > 0 && a.ConfigDir != "" {
+	if shims > 0 && a.ConfigDir != "" {
 		if err := config.Touch(a.ConfigDir); err != nil {
 			return changes, err
 		}

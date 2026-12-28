@@ -103,6 +103,13 @@ func statusView(t *ui.Theme, c *config.Config, res resolve.Result) string {
 		}
 		rows = append(rows, [2]string{"gh", gh})
 	}
+	if id.AzConfigDir != "" {
+		az := id.AzUser
+		if az == "" {
+			az = t.Warn("not set")
+		}
+		rows = append(rows, [2]string{"az", az})
+	}
 	body := header + "\n" + "  " + id.Name + " <" + id.Email + ">\n\n" + indent(ui.Rows(t, rows), "  ")
 	b.WriteString(t.Card(body, border))
 	for _, note := range notes(c, res) {
@@ -224,8 +231,12 @@ func notes(c *config.Config, res resolve.Result) []string {
 			out = append(out, "commits here use "+user+" from .git/config, not "+res.Identity)
 		}
 	}
-	want := config.ExpandHome(c.Identities[res.Identity].GHConfigDir)
-	if got := os.Getenv("GH_CONFIG_DIR"); want != "" && got != want {
+	id := c.Identities[res.Identity]
+	for _, t := range []folderTool{ghTool, azTool} {
+		want, got := config.ExpandHome(t.configDir(id)), os.Getenv(t.configEnv)
+		if want == "" || got == want {
+			continue
+		}
 		if got == "" {
 			got = "(not set)"
 		}
@@ -233,7 +244,7 @@ func notes(c *config.Config, res resolve.Result) []string {
 		if _, hook := os.LookupEnv(shell.SegmentVar); !hook {
 			fix = "the shell hook is not active: " + hookHint()
 		}
-		out = append(out, fmt.Sprintf("gh uses %s here, expected %s; %s", config.ContractHome(got), config.ContractHome(want), fix))
+		out = append(out, fmt.Sprintf("%s uses %s here, expected %s; %s", t.Name, config.ContractHome(got), config.ContractHome(want), fix))
 	}
 	return out
 }
