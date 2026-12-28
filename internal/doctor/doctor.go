@@ -34,16 +34,22 @@ type Check struct {
 }
 
 type Env struct {
-	Getenv    func(string) string
-	HookHint  string
-	ShellHook bool
-	GHAccount func(dir string) (ghauth.Account, error)
-	LookPath  func(string) (string, error)
+	Getenv     func(string) string
+	HookHint   string
+	ShellHook  bool
+	GHAccount  func(dir string) (ghauth.Account, error)
+	AzureToken func(dir string) error
+	LookPath   func(string) (string, error)
 }
 
 type tokenResult struct {
 	account ghauth.Account
 	err     error
+}
+
+type logins struct {
+	gh    map[string]tokenResult
+	azure map[string]tokenResult
 }
 
 func Run(c *config.Config, a *gitgen.Applier, res resolve.Result, env Env) []Check {
@@ -65,7 +71,7 @@ func Run(c *config.Config, a *gitgen.Applier, res resolve.Result, env Env) []Che
 		add(Warn, "git-idm apply", "settings after the git-idm block in %s can override identities", config.ContractHome(a.GlobalConfig))
 	}
 
-	tokens := checkTokens(c, env.GHAccount)
+	tokens := checkLogins(c, env)
 	for _, name := range c.Names() {
 		checks = append(checks, identityChecks(a, name, c.Identities[name], tokens, gitgen.ManagedBy(c))...)
 	}
@@ -90,7 +96,7 @@ func Run(c *config.Config, a *gitgen.Applier, res resolve.Result, env Env) []Che
 	if env.ShellHook {
 		add(OK, "", "shell hook is active")
 	} else {
-		add(Warn, env.HookHint, "shell hook is not active in this shell (gh and the prompt do not follow the directory)")
+		add(Warn, env.HookHint, "shell hook is not active in this shell (gh, az and the prompt do not follow the directory)")
 	}
 	here := c.Identities[res.Identity]
 	for _, v := range [][2]string{{"GH_CONFIG_DIR", here.GHConfigDir}, {azauth.ConfigEnv, here.AzConfigDir}} {
@@ -106,6 +112,7 @@ func Run(c *config.Config, a *gitgen.Applier, res resolve.Result, env Env) []Che
 	checks = append(checks, local...)
 	checks = append(checks, unboundChecks(c)...)
 	checks = append(checks, defaultGHChecks(c)...)
+	checks = append(checks, defaultAzureChecks(c)...)
 	if res.RepoRoot != "" {
 		checks = append(checks, repoChecks(c, res, local)...)
 	}
@@ -184,7 +191,7 @@ func ruleIdentity(c *config.Config, path string) string {
 	return ""
 }
 
-func identityChecks(a *gitgen.Applier, name string, id config.Identity, tokens map[string]tokenResult, managed gitgen.Managed) []Check {
+func identityChecks(a *gitgen.Applier, name string, id config.Identity, tokens logins, managed gitgen.Managed) []Check {
 	var checks []Check
 	add := func(level Level, fix, format string, args ...any) {
 		checks = append(checks, Check{Level: level, Text: name + ": " + fmt.Sprintf(format, args...), Fix: fix})
@@ -208,7 +215,7 @@ func identityChecks(a *gitgen.Applier, name string, id config.Identity, tokens m
 	if id.GHConfigDir != "" {
 		user := importer.GHUserFromConfigDir(id.GHConfigDir)
 		login := "git-idm login " + name
-		token, checked := tokens[config.ExpandHome(id.GHConfigDir)]
+		token, checked := tokens.gh[config.ExpandHome(id.GHConfigDir)]
 		switch {
 		case user == "":
 			add(Fail, login, "gh is not logged in (%s)", id.GHConfigDir)
@@ -229,10 +236,31 @@ func identityChecks(a *gitgen.Applier, name string, id config.Identity, tokens m
 			}
 		}
 	}
-	return checks
+	return append(checks, azureLoginChecks(name, id, tokens.azure)...)
 }
 
-func checkTokens(c *config.Config, fetch func(string) (ghauth.Account, error)) map[string]tokenResult {
+func checkLogins(c *config.Config, env Env) logins {
+	var l logins
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		l.gh = checkTokens(c, ghDir, importer.GHUserFromConfigDir, env.GHAccount)
+	}()
+	var fetchAzure func(string) (ghauth.Account, error)
+	if env.AzureToken != nil {
+		fetchAzure = func(dir string) (ghauth.Account, error) { return ghauth.Account{}, env.AzureToken(dir) }
+	}
+	l.azure = checkTokens(c, azureDir, azauth.UserFromConfigDir, fetchAzure)
+	wg.Wait()
+	return l
+}
+
+func ghDir(id config.Identity) string { return id.GHConfigDir }
+
+func azureDir(id config.Identity) string { return id.AzConfigDir }
+
+func checkTokens(c *config.Config, dirOf func(config.Identity) string, userOf func(string) string, fetch func(string) (ghauth.Account, error)) map[string]tokenResult {
 	results := map[string]tokenResult{}
 	if fetch == nil {
 		return results
@@ -241,8 +269,8 @@ func checkTokens(c *config.Config, fetch func(string) (ghauth.Account, error)) m
 	var wg sync.WaitGroup
 	seen := map[string]bool{}
 	for _, name := range c.Names() {
-		dir := config.ExpandHome(c.Identities[name].GHConfigDir)
-		if dir == "" || seen[dir] || importer.GHUserFromConfigDir(dir) == "" {
+		dir := config.ExpandHome(dirOf(c.Identities[name]))
+		if dir == "" || seen[dir] || userOf(dir) == "" {
 			continue
 		}
 		seen[dir] = true

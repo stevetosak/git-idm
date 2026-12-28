@@ -43,6 +43,10 @@ func identityFileFromSSHConfig(path string) string {
 }
 
 func ghConfigDirFromEnvrc(path string) string {
+	return dirFromEnvrc(path, "GH_CONFIG_DIR")
+}
+
+func dirFromEnvrc(path, variable string) string {
 	f, err := os.Open(path)
 	if err != nil {
 		return ""
@@ -52,7 +56,7 @@ func ghConfigDirFromEnvrc(path string) string {
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		line = strings.TrimPrefix(line, "export ")
-		value, ok := strings.CutPrefix(line, "GH_CONFIG_DIR=")
+		value, ok := strings.CutPrefix(line, variable+"=")
 		if !ok {
 			continue
 		}

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 
 	"github.com/spf13/cobra"
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/doctor"
 	"github.com/stevetosak/git-idm/internal/ghauth"
 	"github.com/stevetosak/git-idm/internal/gitgen"
@@ -15,7 +16,7 @@ import (
 func newDoctorCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor",
-		Short: "Find problems with keys, gh logins, hooks and the shell",
+		Short: "Find problems with keys, logins, hooks and the shell",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, res, err := current()
@@ -30,6 +31,14 @@ func newDoctorCmd() *cobra.Command {
 			env := doctor.Env{Getenv: os.Getenv, HookHint: hookHint(), ShellHook: hook, LookPath: exec.LookPath}
 			if gh := gitgen.RealGH(); gh != "" {
 				env.GHAccount = func(dir string) (ghauth.Account, error) { return ghauth.Fetch(gh, dir) }
+			}
+			env.AzureToken = func(dir string) error {
+				az := gitgen.AZ.Real()
+				if az == "" {
+					return azauth.ErrNotInstalled
+				}
+				_, err := azauth.Token(az, dir)
+				return err
 			}
 			checks := doctor.Run(c, a, res, env)
 			out := cmd.OutOrStdout()

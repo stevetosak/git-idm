@@ -1,7 +1,6 @@
 package setup
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,8 +11,6 @@ import (
 	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
 )
-
-var errNoAz = errors.New("az is not installed (https://learn.microsoft.com/cli/azure/install-azure-cli)")
 
 var azureLoginFiles = []string{"msal_token_cache.json", "msal_token_cache.bin", "service_principal_entries.json", "service_principal_entries.bin", "clouds.config", "azureProfile.json"}
 
@@ -42,7 +39,7 @@ func SavedAzureLogins(c *config.Config, extraDirs ...string) []SavedLogin {
 
 func (e *Executor) savedAzureDirs() []string {
 	dirs, _ := filepath.Glob(filepath.Join(e.AzureRoot(), "*"))
-	return dirs
+	return append(dirs, azauth.DefaultConfigDir())
 }
 
 func (e *Executor) AzureRoot() string {
@@ -68,7 +65,7 @@ func (e *Executor) AzureLogin(name string) (string, string, error) {
 
 func (e *Executor) AzureRelogin(dir string, accept func(user string) (bool, error)) (string, bool, error) {
 	if e.Tools.AZ == "" {
-		return "", false, errNoAz
+		return "", false, azauth.ErrNotInstalled
 	}
 	dir = config.ExpandHome(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -127,7 +124,7 @@ func copyAzureFiles(from, to string, patterns []string) error {
 
 func (e *Executor) AzureAccount(dir string) (string, error) {
 	if e.Tools.AZ == "" {
-		return "", errNoAz
+		return "", azauth.ErrNotInstalled
 	}
 	user := azauth.UserFromConfigDir(dir)
 	if user == "" {
