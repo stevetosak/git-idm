@@ -23,7 +23,14 @@ const (
 	legacyHostSuffix   = ".visualstudio.com"
 	devOpsResource     = "499b84ac-1321-427f-aa17-267ca6975798"
 	maxProfileFileSize = 4 << 20
+	unexpectedError    = "The command failed with an unexpected error"
 )
+
+var ErrNotInstalled = errors.New("az is not installed (https://learn.microsoft.com/cli/azure/install-azure-cli)")
+
+type LoginError struct{ Reason string }
+
+func (e *LoginError) Error() string { return e.Reason }
 
 var (
 	CredentialURLs = []string{"https://" + devOpsHost, "https://*" + legacyHostSuffix}
@@ -33,6 +40,14 @@ var (
 	sshHosts           = map[string]bool{"ssh.dev.azure.com": true, "vs-ssh.visualstudio.com": true}
 	sshRepoPathPattern = regexp.MustCompile(`^/?v3/([A-Za-z0-9._%-]+)/([A-Za-z0-9._%-]+)/([A-Za-z0-9._%-]+)/?$`)
 )
+
+func DefaultConfigDir() string {
+	return "~/.azure"
+}
+
+func IsDefaultConfigDir(dir string) bool {
+	return dir != "" && filepath.Clean(config.ExpandHome(dir)) == config.ExpandHome(DefaultConfigDir())
+}
 
 func IsHost(host string) bool {
 	host = strings.ToLower(host)
@@ -99,14 +114,29 @@ func Token(az, dir string) (string, error) {
 		return "", fmt.Errorf("no answer in %s", Timeout)
 	}
 	if err != nil {
-		if line, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n"); line != "" {
-			return "", errors.New(line)
-		}
-		return "", err
+		return "", tokenError(stderr.String(), err)
 	}
 	token := strings.TrimSpace(string(out))
 	if token == "" || strings.ContainsAny(token, " \t\r\n\x00") {
 		return "", errors.New("unexpected answer from az account get-access-token")
 	}
 	return token, nil
+}
+
+func tokenError(stderr string, err error) error {
+	reason := ""
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "ERROR:"))
+		if line != "" && !strings.HasPrefix(line, unexpectedError) {
+			reason = line
+			break
+		}
+	}
+	switch {
+	case reason == "":
+		return err
+	case strings.Contains(stderr, "az login"):
+		return &LoginError{Reason: reason}
+	}
+	return errors.New(reason)
 }

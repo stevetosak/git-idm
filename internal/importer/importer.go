@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
 	"github.com/stevetosak/git-idm/internal/localid"
 )
@@ -38,6 +39,13 @@ type Result struct {
 	Skipped  []string
 	Legacy   []Legacy
 	Repos    []localid.Repo
+	Azure    AzureLogin
+}
+
+type AzureLogin struct {
+	User     string
+	Dir      string
+	Identity string
 }
 
 type Options struct {
@@ -69,6 +77,7 @@ func Import(opts Options) (*Result, error) {
 	if len(opts.Scan) > 0 {
 		res.importRepos(global, opts)
 	}
+	res.importAzureLogin()
 	if err := res.Config.Validate(); err != nil {
 		return nil, fmt.Errorf("imported config is not valid: %w", err)
 	}
@@ -89,6 +98,31 @@ func (r *Result) importDefault(global gitConfig, name string) error {
 	r.Config.Default = name
 	r.Findings = append(r.Findings, describe(name, id, "~/.gitconfig", sshSource(global), "default gh config"))
 	return nil
+}
+
+func (r *Result) importAzureLogin() {
+	dir := azauth.DefaultConfigDir()
+	user := azauth.UserFromConfigDir(dir)
+	if user == "" {
+		return
+	}
+	r.Azure = AzureLogin{User: user, Dir: dir}
+	for _, name := range r.Config.Names() {
+		if azauth.IsDefaultConfigDir(r.Config.Identities[name].AzConfigDir) {
+			r.Azure.Identity = name
+			return
+		}
+	}
+	for _, name := range r.Config.Names() {
+		id := r.Config.Identities[name]
+		if id.AzConfigDir == "" && strings.EqualFold(id.Email, user) {
+			id.AzConfigDir, id.AzUser = dir, user
+			r.Config.Identities[name] = id
+			r.Azure.Identity = name
+			r.Findings = append(r.Findings, fmt.Sprintf("%s: az login %s in %s  (same email)", name, user, dir))
+			return
+		}
+	}
 }
 
 func (r *Result) importInclude(global gitConfig, inc include) {
@@ -127,6 +161,11 @@ func (r *Result) importInclude(global gitConfig, inc include) {
 		id.GHUser = GHUserFromConfigDir(dir)
 		ghSource = config.ContractHome(envrc)
 		r.Legacy = append(r.Legacy, envrcLegacy(envrc, rule.Path))
+	}
+	if dir := dirFromEnvrc(envrc, azauth.ConfigEnv); dir != "" {
+		if user := azauth.UserFromConfigDir(dir); user != "" {
+			id.AzConfigDir, id.AzUser = dir, user
+		}
 	}
 	name := r.uniqueName(identityName(inc.Path, rule.Path))
 	r.Config.Identities[name] = id
@@ -250,6 +289,9 @@ func describe(name string, id config.Identity, from, sshFrom, ghFrom string) str
 			user = "not logged in"
 		}
 		fmt.Fprintf(&b, "\n    gh:    %s in %s  (from %s)", user, id.GHConfigDir, ghFrom)
+	}
+	if id.AzConfigDir != "" {
+		fmt.Fprintf(&b, "\n    az:    %s in %s  (from .envrc)", id.AzUser, id.AzConfigDir)
 	}
 	if id.Protocol == config.ProtocolSSH {
 		b.WriteString("\n    proto: ssh  (from url insteadOf)")

@@ -23,8 +23,8 @@ func newInitCmd() *cobra.Command {
 	var scan []string
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Import your current git, SSH and gh setup",
-		Long: "Read your current git, SSH and gh setup and turn it into git-idm identities.\n" +
+		Short: "Import your current git, SSH, gh and az setup",
+		Long: "Read your current git, SSH, gh and az setup and turn it into git-idm identities.\n" +
 			"init also reads the git repos in your home folder (and in --scan folders): repos that set their\n" +
 			"own author become identities and folder rules.\n" +
 			"In a terminal, init shows each identity it found and asks what to keep. Without a terminal,\n" +
@@ -107,6 +107,9 @@ func printImport(out io.Writer, res *importer.Result) error {
 			fmt.Fprintf(out, "  %s\n", s)
 		}
 	}
+	if res.Azure.User != "" && res.Azure.Identity == "" {
+		fmt.Fprintf(out, "\nThe az login %s (%s) matches no identity. Connect it later with: git-idm login <identity> --azure\n", res.Azure.User, res.Azure.Dir)
+	}
 	legacy := append(append([]importer.Legacy{}, res.Legacy...), importer.LocalLegacy(res.Config, res.Repos)...)
 	if len(legacy) > 0 {
 		fmt.Fprintln(out, "\nTo replace later (when git-idm generates its own config):")
@@ -140,7 +143,7 @@ func runInitReview(cmd *cobra.Command, prompter setup.Prompter, opts importer.Op
 		fmt.Fprintln(out, "No git identity found to import. Create one with: git-idm add")
 		return nil
 	}
-	c, err := (&setup.Reviewer{Prompt: prompter}).Run(res.Config)
+	c, err := (&setup.Reviewer{Prompt: prompter, Azure: res.Azure}).Run(res.Config)
 	if errors.Is(err, setup.ErrAborted) {
 		fmt.Fprintln(out, "nothing was imported")
 		return nil

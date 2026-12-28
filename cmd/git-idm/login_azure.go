@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
 	"github.com/stevetosak/git-idm/internal/setup"
 )
 
 func azureLogin(cmd *cobra.Command, c *config.Config, name string, ex *setup.Executor) error {
 	if ex.Tools.AZ == "" {
-		return fmt.Errorf("az is not installed (https://learn.microsoft.com/cli/azure/install-azure-cli)")
+		return azauth.ErrNotInstalled
 	}
 	if c.Identities[name].AzConfigDir == "" {
 		return firstAzureLogin(cmd, c, name, ex)

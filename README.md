@@ -58,7 +58,7 @@ echo 'git-idm hook fish | source' >> ~/.config/fish/config.fish   # fish
 | `bind <identity> [dir] --temp` | use it for a short time, until `unbind` |
 | `unbind [dir]` | stop using an identity in a folder |
 | `use <identity>` | switch identity in this shell only |
-| `doctor` | check keys, gh logins, tokens, hooks, the shell and repo configs |
+| `doctor` | check keys, gh and az logins, tokens, hooks, the shell and repo configs |
 | `login [identity] [--azure]` | log in to GitHub or Azure, for the first time or when a token stops working |
 | `guard block\|warn\|off` | stop or warn about commits and pushes with the wrong identity |
 | `allow [email]` | accept one more author email in one repo |
@@ -80,7 +80,7 @@ Run `git-idm <command> --help` for flags and examples.
 
 ## Azure DevOps
 
-An identity can also have an Azure account. git then gets a token only from the `az` login of the folder's identity, and git stops when that login is another account. This needs the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
+An identity can also have an Azure account. `init` finds an `az` login in `~/.azure` and asks which identity uses it, and `doctor` checks that `az` still gives a token for Azure DevOps. git then gets a token only from the `az` login of the folder's identity, and git stops when that login is another account. This needs the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
 
 ```sh
 git-idm login work --azure

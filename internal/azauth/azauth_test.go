@@ -1,6 +1,7 @@
 package azauth
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,7 +76,7 @@ case "$*" in "account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6
 		t.Fatalf("%q %v", got, err)
 	}
 	for name, tc := range map[string]struct{ body, want string }{
-		"logged out": {"echo \"ERROR: Please run 'az login' to setup account.\" >&2\necho more >&2\nexit 1\n", "ERROR: Please run 'az login' to setup account."},
+		"logged out": {"echo \"ERROR: Please run 'az login' to setup account.\" >&2\necho more >&2\nexit 1\n", "Please run 'az login' to setup account."},
 		"silent":     {"exit 3\n", "exit status 3"},
 		"empty":      {"exit 0\n", "unexpected answer"},
 		"two lines":  {"echo a\necho b\n", "unexpected answer"},
@@ -93,5 +94,21 @@ func TestTokenTimeout(t *testing.T) {
 	Timeout = 100 * time.Millisecond
 	if _, err := Token(fakeAz(t, "exec sleep 5\n"), "/identity/az"); err == nil || !strings.Contains(err.Error(), "no answer") {
 		t.Fatalf("want a timeout, got %v", err)
+	}
+}
+
+func TestTokenErrorKinds(t *testing.T) {
+	plain := errors.New("exit status 1")
+	var dead *LoginError
+	expired := tokenError("ERROR: AADSTS700082: The refresh token has expired.\nRun the command below to authenticate interactively:\naz login --tenant x\n", plain)
+	if !errors.As(expired, &dead) || expired.Error() != "AADSTS700082: The refresh token has expired." {
+		t.Errorf("expired = %v", expired)
+	}
+	offline := tokenError("ERROR: The command failed with an unexpected error. Here is the traceback:\nERROR: Failed to resolve host\nTraceback\n", plain)
+	if errors.As(offline, &dead) || offline.Error() != "Failed to resolve host" {
+		t.Errorf("offline = %v", offline)
+	}
+	if err := tokenError("\n", plain); err != plain {
+		t.Errorf("empty = %v", err)
 	}
 }

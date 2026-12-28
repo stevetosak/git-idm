@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
+	"github.com/stevetosak/git-idm/internal/importer"
 )
 
 type Reviewer struct {
 	Prompt Prompter
+	Azure  importer.AzureLogin
 }
 
 func (r *Reviewer) Run(found *config.Config) (*config.Config, error) {
@@ -45,6 +48,9 @@ func (r *Reviewer) Run(found *config.Config) (*config.Config, error) {
 		return nil, ErrAborted
 	}
 	if err := r.askDefault(result, renamed[found.Default]); err != nil {
+		return nil, err
+	}
+	if err := r.askAzure(result); err != nil {
 		return nil, err
 	}
 	if err := r.Prompt.Note("Summary", importSummary(result)); err != nil {
@@ -100,6 +106,33 @@ func (r *Reviewer) askDefault(c *config.Config, current string) error {
 	return nil
 }
 
+func (r *Reviewer) askAzure(c *config.Config) error {
+	if r.Azure.User == "" {
+		return nil
+	}
+	current := "none"
+	var choices []Choice
+	for _, name := range c.Names() {
+		id := c.Identities[name]
+		if azauth.IsDefaultConfigDir(id.AzConfigDir) {
+			current = name
+			id.AzConfigDir, id.AzUser = "", ""
+			c.Identities[name] = id
+		}
+		choices = append(choices, Choice{name, name + " (" + id.Email + ")"})
+	}
+	pick, err := r.Prompt.Select("Azure account "+r.Azure.User, "az is logged in to this account. Pick the identity that uses it.\n"+
+		"az and Azure DevOps then stop in the folders of the identities that have no Azure account.",
+		append(choices, Choice{"none", "None, leave az as it is"}), current)
+	if err != nil || pick == "none" {
+		return err
+	}
+	id := c.Identities[pick]
+	id.AzConfigDir, id.AzUser = r.Azure.Dir, r.Azure.User
+	c.Identities[pick] = id
+	return nil
+}
+
 func identityDetails(c *config.Config, name, defaultLabel string) string {
 	id := c.Identities[name]
 	rows := [][2]string{{"author", id.Name + " <" + id.Email + ">"}}
@@ -125,6 +158,9 @@ func identityDetails(c *config.Config, name, defaultLabel string) string {
 			gh = "not logged in"
 		}
 		rows = append(rows, [2]string{"gh", gh + " (" + id.GHConfigDir + ")"})
+	}
+	if id.AzConfigDir != "" {
+		rows = append(rows, [2]string{"az", id.AzUser + " (" + id.AzConfigDir + ")"})
 	}
 	var b strings.Builder
 	for i, row := range rows {
