@@ -54,11 +54,19 @@ func runSetupWizard(cmd *cobra.Command, c *config.Config, configure func(*setup.
 		w.Login, w.Verify = ex.Login, ex.Account
 		w.Logins = setup.ExistingLogins(c, importer.DefaultGHConfigDir())
 	}
+	w.Azure = ex.AzureAccess(c, freeAzureName(ex))
 	configure(&w)
 	plan, err := w.Run()
 	if errors.Is(err, setup.ErrAborted) {
+		var loggedOut []string
 		if plan.NewLogin {
-			fmt.Fprintln(out, "setup cancelled: logged out of", plan.GHUser, "and nothing else was changed")
+			loggedOut = append(loggedOut, plan.GHUser)
+		}
+		if plan.NewAzLogin {
+			loggedOut = append(loggedOut, plan.AzUser)
+		}
+		if len(loggedOut) > 0 {
+			fmt.Fprintln(out, "setup cancelled: logged out of", strings.Join(loggedOut, " and "), "and nothing else was changed")
 		} else {
 			fmt.Fprintln(out, err)
 		}
@@ -76,6 +84,7 @@ func runSetupWizard(cmd *cobra.Command, c *config.Config, configure func(*setup.
 		printPartial(out, report)
 		return err
 	}
+	firstAzure := id.AzConfigDir != "" && !usesAzureAnywhere(c)
 	c.Identities[plan.Name] = id
 	if plan.MakeDefault {
 		c.Default = plan.Name
@@ -92,6 +101,9 @@ func runSetupWizard(cmd *cobra.Command, c *config.Config, configure func(*setup.
 		return err
 	}
 	fmt.Fprintln(out, "  ✓ git config applied")
+	if firstAzure {
+		printFirstAzureNote(out, c, plan.Name)
+	}
 	if id.SSHKey != "" && !(plan.SSH == setup.SSHGenerate && plan.KeyNotAdded()) {
 		testConnection(out, ex, id)
 	}

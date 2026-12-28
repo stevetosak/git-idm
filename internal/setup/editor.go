@@ -12,8 +12,9 @@ type Editor struct {
 	Config *config.Config
 	Login  func(name string) (Account, string, error)
 	Logout func(dir, user string)
-	Logins []GHLogin
+	Logins []SavedLogin
 	Verify func(dir string) (Account, error)
+	Azure  *AzureAccess
 
 	scopeChecked bool
 }
@@ -26,7 +27,7 @@ type Edit struct {
 func PlanFor(c *config.Config, name string) Plan {
 	id := c.Identities[name]
 	p := Plan{Name: name, AuthorName: id.Name, Email: id.Email, Color: colorOf(id),
-		GHUser: id.GHUser, GHConfigDir: id.GHConfigDir, SSH: SSHNone, MakeDefault: c.Default == name, SigningKey: id.SigningKey}
+		GHUser: id.GHUser, GHConfigDir: id.GHConfigDir, AzUser: id.AzUser, AzConfigDir: id.AzConfigDir, SSH: SSHNone, MakeDefault: c.Default == name, SigningKey: id.SigningKey}
 	if id.SSHKey != "" {
 		p.SSH, p.SSHKey = SSHExisting, id.SSHKey
 	}
@@ -42,6 +43,9 @@ func (e *Editor) Run(name string) (Edit, error) {
 	if err != nil {
 		if edit.Plan.NewLogin && e.Logout != nil {
 			e.Logout(edit.Plan.GHConfigDir, edit.Plan.GHUser)
+		}
+		if edit.Plan.NewAzLogin {
+			e.Azure.Logout(edit.Plan.AzConfigDir)
 		}
 		return Edit{}, err
 	}
@@ -71,7 +75,7 @@ func (e *Editor) run(edit *Edit) error {
 }
 
 func (e *Editor) wizard() *Wizard {
-	return &Wizard{Prompt: e.Prompt, Config: e.Config, Login: e.Login, Logout: e.Logout, Logins: e.Logins, Verify: e.Verify}
+	return &Wizard{Prompt: e.Prompt, Config: e.Config, Login: e.Login, Logout: e.Logout, Logins: e.Logins, Verify: e.Verify, Azure: e.Azure}
 }
 
 func (e *Editor) ask(field string, p *Plan) error {
@@ -97,6 +101,8 @@ func (e *Editor) ask(field string, p *Plan) error {
 		err = e.askSigning(p)
 	case "github":
 		err = e.askGitHub(p)
+	case "azure":
+		err = e.askAzure(p)
 	case "color":
 		p.Color, err = e.Prompt.Select("Prompt color", "The color of this identity in your shell prompt.", colorOptions(), p.Color)
 	case "default":
@@ -204,6 +210,9 @@ func (e *Editor) menu(p Plan) []Choice {
 	if e.Login != nil {
 		choices = append(choices, row("github", "GitHub", ghLabel(p)))
 	}
+	if e.Azure != nil {
+		choices = append(choices, row("azure", "Azure", azLabel(p)))
+	}
 	choices = append(choices, row("signing", "Signing", signingLabel(p)))
 	return append(choices,
 		row("color", "Color", p.Color),
@@ -255,6 +264,7 @@ func changedFields(original, p Plan) []string {
 	add(p.Email != original.Email, "email")
 	add(p.SSH != original.SSH || p.SSHKey != original.SSHKey || p.Upload, "ssh key")
 	add(p.GHConfigDir != original.GHConfigDir || p.GHUser != original.GHUser, "GitHub")
+	add(p.AzConfigDir != original.AzConfigDir || p.AzUser != original.AzUser, "Azure")
 	add(p.SigningKey != original.SigningKey || p.UploadSigning, "signing")
 	add(p.Color != original.Color, "color")
 	add(p.MakeDefault != original.MakeDefault, "default")

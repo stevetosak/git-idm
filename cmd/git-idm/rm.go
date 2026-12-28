@@ -15,9 +15,9 @@ func newRmCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "rm <identity>",
-		Short: "Remove an identity and clean up its keys and gh login",
+		Short: "Remove an identity and clean up its keys and logins",
 		Long: "In a terminal, rm asks what to delete. With --yes it deletes what git-idm created\n" +
-			"(git-idm_* keys, their GitHub entry, and logins under ~/.config/git-idm/gh). Without a terminal\n" +
+			"(git-idm_* keys, their GitHub entry, and logins under ~/.config/git-idm). Without a terminal\n" +
 			"and without --yes, rm changes only the config.",
 		Example: "  git-idm rm client\n  git-idm rm client --yes",
 		Args:    cobra.ExactArgs(1),
@@ -35,7 +35,7 @@ func newRmCmd() *cobra.Command {
 				return err
 			}
 			name := args[0]
-			rem := setup.Remover{Config: c, ManagedGHRoot: filepath.Join(dir, "gh")}
+			rem := setup.Remover{Config: c, ManagedGHRoot: filepath.Join(dir, "gh"), ManagedAzRoot: ex.AzureRoot()}
 			if ex.Tools.GH != "" {
 				rem.FindKey = ex.FindGitHubKey
 			}

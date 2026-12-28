@@ -74,9 +74,9 @@ func TestAZFollowsFolderAndFailsClosed(t *testing.T) {
 			t.Setenv(shell.AzDirEnv, home+"/az-client")
 		}, args: []string{"login"}, wantDir: "~/az-work"},
 		{name: "wrong account", dir: "work", setup: func(t *testing.T, home string) { azProfile(t, home, "az-work", "martin@x.example") }, args: []string{"repos", "pr", "create"},
-			want: "az is logged in as martin@x.example, but work uses w@x.example, so az stops here\n  fix:       AZURE_CONFIG_DIR=~/az-work az login"},
+			want: "az is logged in as martin@x.example, but work uses w@x.example, so az stops here\n  fix:       git-idm login work --azure"},
 		{name: "logged out", dir: "work", setup: func(t *testing.T, home string) { azProfile(t, home, "az-work", "") }, args: []string{"repos", "list"}, want: "az is not logged in for work (~/az-work)"},
-		{name: "identity without az", dir: "plain", args: []string{"repos", "list"}, want: "plain has no az login, so az stops here\n  fix:       git-idm edit plain --az-user"},
+		{name: "identity without az", dir: "plain", args: []string{"repos", "list"}, want: "plain has no az login, so az stops here\n  fix:       git-idm login plain --azure"},
 		{name: "unbound folder", dir: "other", args: []string{"repos", "list"}, want: "no identity is bound to this folder, so az stops here"},
 		{name: "token in env", dir: "work", setup: set(azTokenEnv, "secret"), args: []string{"repos", "list"}, want: "AZURE_DEVOPS_EXT_PAT is set: az would use that token"},
 		{name: "skip once", dir: "plain", setup: set(azCheckEnv, "0"), args: []string{"vm", "list"}, wantDir: ""},

@@ -59,7 +59,7 @@ echo 'git-idm hook fish | source' >> ~/.config/fish/config.fish   # fish
 | `unbind [dir]` | stop using an identity in a folder |
 | `use <identity>` | switch identity in this shell only |
 | `doctor` | check keys, gh logins, tokens, hooks, the shell and repo configs |
-| `login [identity]` | log in to GitHub again when a token stops working |
+| `login [identity] [--azure]` | log in to GitHub or Azure, for the first time or when a token stops working |
 | `guard block\|warn\|off` | stop or warn about commits and pushes with the wrong identity |
 | `allow [email]` | accept one more author email in one repo |
 | `accept` | approve the commits that the last blocked push stopped (asks on the terminal, so agents cannot) |
@@ -83,13 +83,12 @@ Run `git-idm <command> --help` for flags and examples.
 An identity can also have an Azure account. git then gets a token only from the `az` login of the folder's identity, and git stops when that login is another account. This needs the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
 
 ```sh
-AZURE_CONFIG_DIR=~/.config/git-idm/az/work az login --allow-no-subscriptions
-git-idm edit work --az-user you@company.com --az-config-dir ~/.config/git-idm/az/work
+git-idm login work --azure
 ```
 
 When one identity has an Azure account, git stops on Azure remotes in the folders of identities that have none. Use HTTPS remotes: Azure does not tell which account an SSH key belongs to, so git-idm refuses SSH pushes to it.
 
-The `az` command follows the folder like `gh` does: the shell hook sets `AZURE_CONFIG_DIR`, and a shim in `~/.local/bin` does it for programs that do not run the hook. This holds for every `az` command, not only for DevOps. In a folder with an identity, the shim refuses `az` (except `login`, `logout`, `config`, `configure`, `extension`, `upgrade` and `version`) when it is logged in to another account, when the identity has no Azure account, or when `AZURE_DEVOPS_EXT_PAT` is set. Skip the check once with `GIT_IDM_AZ_CHECK=0`. The token of `az devops login` is stored per organization and not per folder, and `az` can fall back to it, so use `az login`.
+The `az` command follows the folder like `gh` does: the shell hook sets `AZURE_CONFIG_DIR`, and a shim in `~/.local/bin` does it for programs that do not run the hook. This holds for every `az` command, not only for DevOps. In a folder with an identity, the shim refuses `az` (except `login`, `logout`, `config`, `configure`, `extension`, `upgrade` and `version`) when it is logged in to another account, when the identity has no Azure account, or when `AZURE_DEVOPS_EXT_PAT` is set. Skip the check once with `GIT_IDM_AZ_CHECK=0`. The token of `az devops login` is stored per organization and not per folder, and `az` can fall back to it, so use `git-idm login --azure`.
 
 ## AI agents
 

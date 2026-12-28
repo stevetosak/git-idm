@@ -34,11 +34,11 @@ func TestExistingLogins(t *testing.T) {
 	c.Identities["gone"] = config.Identity{Name: "J", Email: "j@g.example", GHConfigDir: "~/.config/gh-gone"}
 
 	got := ExistingLogins(c, filepath.Join(home, ".config", "gh"), "~/.config/gh-missing")
-	want := []GHLogin{
+	want := []SavedLogin{
 		{User: "jane-work", Dir: "~/.config/gh", UsedBy: []string{"oss", "work"}},
 		{User: "jane", Dir: "~/.config/gh-p", UsedBy: []string{"personal"}},
 	}
-	if !slices.EqualFunc(got, want, func(a, b GHLogin) bool {
+	if !slices.EqualFunc(got, want, func(a, b SavedLogin) bool {
 		return a.User == b.User && a.Dir == b.Dir && slices.Equal(a.UsedBy, b.UsedBy)
 	}) {
 		t.Fatalf("got %+v", got)
@@ -46,7 +46,7 @@ func TestExistingLogins(t *testing.T) {
 	if label := got[0].label(); label != "Use jane-work (~/.config/gh, used by oss, work)" {
 		t.Fatalf("label = %q", label)
 	}
-	if label := (GHLogin{User: "x", Dir: "~/gh"}).label(); label != "Use x (~/gh)" {
+	if label := (SavedLogin{User: "x", Dir: "~/gh"}).label(); label != "Use x (~/gh)" {
 		t.Fatalf("label = %q", label)
 	}
 }
@@ -66,7 +66,7 @@ func TestWizardUsesExistingLogin(t *testing.T) {
 	}}
 	var verified []string
 	w := &Wizard{Prompt: f, Config: existing(),
-		Logins: []GHLogin{{User: "jane-work", Dir: "~/.config/gh", UsedBy: []string{"work"}}, {User: "old", Dir: "~/gh-broken"}},
+		Logins: []SavedLogin{{User: "jane-work", Dir: "~/.config/gh", UsedBy: []string{"work"}}, {User: "old", Dir: "~/gh-broken"}},
 		Login:  func(string) (Account, string, error) { t.Fatal("must not log in"); return Account{}, "", nil },
 		Verify: func(dir string) (Account, error) {
 			verified = append(verified, dir)

@@ -118,6 +118,7 @@ func newAddCmd() *cobra.Command {
 			id.Protocol = config.Protocol(protocol)
 			id.SSHKey = config.ContractHome(id.SSHKey)
 			id.GHConfigDir = config.ContractHome(id.GHConfigDir)
+			id.AzConfigDir = config.ContractHome(id.AzConfigDir)
 			c.Identities[name] = id
 			if makeDefault {
 				c.Default = name
@@ -136,6 +137,8 @@ func newAddCmd() *cobra.Command {
 	f.StringVar(&id.SigningKey, "signing-key", "", "commit signing key")
 	f.StringVar(&id.GHUser, "gh-user", "", "GitHub login")
 	f.StringVar(&id.GHConfigDir, "gh-config-dir", "", "gh config directory for this identity")
+	f.StringVar(&id.AzUser, "az-user", "", "Azure account, for Azure DevOps repos")
+	f.StringVar(&id.AzConfigDir, "az-config-dir", "", "az config directory for this identity")
 	f.StringVar(&protocol, "protocol", "", "git protocol: https or ssh")
 	f.StringVar(&id.Color, "color", "", "prompt color")
 	f.BoolVar(&makeDefault, "default", false, "use when no rule matches")
@@ -172,7 +175,12 @@ func newLsCmd() *cobra.Command {
 }
 
 func listView(t *ui.Theme, c *config.Config, active string, long bool) string {
-	header := []string{"", "IDENTITY", "AUTHOR", "GITHUB", "USED IN"}
+	azure := usesAzureAnywhere(c)
+	header := []string{"", "IDENTITY", "AUTHOR", "GITHUB"}
+	if azure {
+		header = append(header, "AZURE")
+	}
+	header = append(header, "USED IN")
 	if long {
 		header = append(header, "SSH KEY", "SIGNS WITH")
 	}
@@ -198,7 +206,11 @@ func listView(t *ui.Theme, c *config.Config, active string, long bool) string {
 		if gh == "" {
 			gh = t.Dim("-")
 		}
-		row := []string{marker, t.Identity(name, id.Color), id.Name + " <" + id.Email + ">", gh, where}
+		row := []string{marker, t.Identity(name, id.Color), id.Name + " <" + id.Email + ">", gh}
+		if azure {
+			row = append(row, orDash(t, id.AzUser))
+		}
+		row = append(row, where)
 		if long {
 			row = append(row, orDash(t, id.SSHKey), orDash(t, id.SigningKey))
 		}
