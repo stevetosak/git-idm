@@ -24,7 +24,7 @@ func TestAzureCredentialGivesOnlyTheIdentityAccount(t *testing.T) {
 		{name: "old host", identity: "work", user: "w@x.example", input: "protocol=https\nhost=contoso.visualstudio.com\n\n",
 			want: "protocol=https\nhost=contoso.visualstudio.com\nusername=w@x.example\npassword=tok\n"},
 		{name: "other account", identity: "work", user: "martin@x.example", want: "quit=1\n",
-			stderr: "az is logged in as martin@x.example, but work uses w@x.example, so git stops here\n  fix: AZURE_CONFIG_DIR=~/az-work az login"},
+			stderr: "az is logged in as martin@x.example, but work uses w@x.example, so git stops here\n  fix: git-idm login work --azure"},
 		{name: "logged out", identity: "work", want: "quit=1\n", stderr: "az is not logged in for work (~/az-work)"},
 		{name: "az fails", identity: "work", user: "w@x.example", azErr: errors.New("AADSTS700082 expired"), want: "quit=1\n",
 			stderr: "az has no token for work (AADSTS700082 expired)"},

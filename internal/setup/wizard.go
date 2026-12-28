@@ -32,6 +32,9 @@ type Plan struct {
 	GHUser      string
 	GHConfigDir string
 	NewLogin    bool
+	AzUser      string
+	AzConfigDir string
+	NewAzLogin  bool
 	NoKeyScope  bool
 
 	SigningKey     string
@@ -53,8 +56,9 @@ type Wizard struct {
 	DefaultUser string
 	Login       func(name string) (Account, string, error)
 	Logout      func(dir, user string)
-	Logins      []GHLogin
+	Logins      []SavedLogin
 	Verify      func(dir string) (Account, error)
+	Azure       *AzureAccess
 	Import      *transfer.Entry
 	HasGPGKey   func(id string) bool
 }
@@ -67,6 +71,9 @@ func (w *Wizard) Run() (Plan, error) {
 	p, err := w.run()
 	if err != nil && p.NewLogin && w.Logout != nil {
 		w.Logout(p.GHConfigDir, p.GHUser)
+	}
+	if err != nil && p.NewAzLogin {
+		w.Azure.Logout(p.AzConfigDir)
 	}
 	return p, err
 }
@@ -91,6 +98,9 @@ func (w *Wizard) run() (Plan, error) {
 		return p, err
 	}
 	if err := w.askGitHub(&p); err != nil {
+		return p, err
+	}
+	if _, err := w.chooseAzure(&p, nil, []Choice{{"skip", "Skip"}}, "skip", ""); err != nil {
 		return p, err
 	}
 	if w.Import != nil && w.Import.Protocol == config.ProtocolHTTPS {
@@ -513,6 +523,9 @@ func (p Plan) Summary() string {
 		fmt.Fprintf(&b, "gh     %s\n", p.ghText())
 	} else {
 		fmt.Fprintf(&b, "gh     not set up\n")
+	}
+	if p.AzUser != "" {
+		fmt.Fprintf(&b, "az     %s\n", azLabel(p))
 	}
 	switch p.SSH {
 	case SSHGenerate:

@@ -30,13 +30,6 @@ var azTool = folderTool{
 	loginFix:     azLoginFix,
 }
 
-func azLoginFix(name string, id config.Identity) string {
-	if id.AzConfigDir == "" || id.AzUser == "" {
-		return "git-idm edit " + name + " --az-user <account> --az-config-dir <folder>"
-	}
-	return azLogin(id)
-}
-
-func azLogin(id config.Identity) string {
-	return azauth.ConfigEnv + "=" + id.AzConfigDir + " az login --allow-no-subscriptions"
+func azLoginFix(name string, _ config.Identity) string {
+	return "git-idm login " + name + " --azure"
 }

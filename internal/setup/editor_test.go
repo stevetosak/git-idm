@@ -111,7 +111,7 @@ func TestEditorSwitchesGitHubLogin(t *testing.T) {
 	}}
 	var loggedOut []string
 	e := &Editor{Prompt: f, Config: editConfig(),
-		Logins: []GHLogin{{User: "jane-work", Dir: "~/.config/gh", UsedBy: []string{"work"}}, {User: "jane", Dir: "~/.config/gh-p"}},
+		Logins: []SavedLogin{{User: "jane-work", Dir: "~/.config/gh", UsedBy: []string{"work"}}, {User: "jane", Dir: "~/.config/gh-p"}},
 		Login: func(string) (Account, string, error) {
 			return Account{Login: "jane-new"}, "~/.config/git-idm/gh/work", nil
 		},
@@ -152,7 +152,7 @@ func TestEditorCancelLogsOutNewLoginAndRemove(t *testing.T) {
 		"GitHub account": {"remove"},
 	}}
 	e = &Editor{Prompt: f, Config: editConfig(), Login: e.Login,
-		Logins: []GHLogin{{User: "jane-work", Dir: "~/.config/gh", UsedBy: []string{"work"}}, {User: "jane", Dir: "~/.config/gh-p"}},
+		Logins: []SavedLogin{{User: "jane-work", Dir: "~/.config/gh", UsedBy: []string{"work"}}, {User: "jane", Dir: "~/.config/gh-p"}},
 		Verify: func(string) (Account, error) { return Account{}, nil }}
 	edit, err := e.Run("work")
 	if err != nil || edit.Plan.GHUser != "" || edit.Plan.GHConfigDir != "" || strings.Join(edit.Changed, ",") != "GitHub" {

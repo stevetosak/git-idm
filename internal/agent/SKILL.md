@@ -38,7 +38,7 @@ A stop message starts with "git-idm blocked:" or "git-idm:" and has a "fix:" lin
 ## Commands only the user can run
 
 - `git-idm accept`: approves the commits that a blocked push stopped, when they use another identity on purpose. It asks on the terminal, so you cannot run it. Ask the user to run it, then push again.
-- `git-idm login <identity>`: logs gh in again when a token stops working.
+- `git-idm login <identity>` and `git-idm login <identity> --azure`: log gh or az in again when a token stops working.
 
 ## Commands you can run
 

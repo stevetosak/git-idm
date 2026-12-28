@@ -18,6 +18,7 @@ type RemovePlan struct {
 	DeleteGitHubKey bool
 	GitHubKeyID     int64
 	Logout          bool
+	DeleteAzure     bool
 	Kept            []string
 }
 
@@ -25,6 +26,7 @@ type Remover struct {
 	Prompt        Prompter
 	Config        *config.Config
 	ManagedGHRoot string
+	ManagedAzRoot string
 	FindKey       func(ghDir, pubKey string) (int64, error)
 }
 
@@ -39,6 +41,7 @@ func (r *Remover) Recommended(name string) (RemovePlan, error) {
 		p.GitHubKeyID, p.DeleteGitHubKey = r.githubKey(id)
 	}
 	p.Logout = r.ownLogin(name)
+	p.DeleteAzure = r.ownAzureLogin(name)
 	p.Kept = r.kept(name, p)
 	return p, nil
 }
@@ -89,6 +92,11 @@ func (r *Remover) Ask(name string) (RemovePlan, error) {
 	}
 	if r.ownLogin(name) {
 		if p.Logout, err = r.Prompt.Confirm("Log out of gh ("+id.GHUser+") and delete the login?", "The login is in "+id.GHConfigDir+".", true); err != nil {
+			return p, err
+		}
+	}
+	if r.ownAzureLogin(name) {
+		if p.DeleteAzure, err = r.Prompt.Confirm("Delete the Azure login ("+id.AzUser+")?", "The login is in "+id.AzConfigDir+".", true); err != nil {
 			return p, err
 		}
 	}
@@ -143,6 +151,19 @@ func (r *Remover) ownLogin(name string) bool {
 	return true
 }
 
+func (r *Remover) ownAzureLogin(name string) bool {
+	dir := config.ExpandHome(r.Config.Identities[name].AzConfigDir)
+	if dir == "" || r.ManagedAzRoot == "" || filepath.Dir(filepath.Clean(dir)) != filepath.Clean(r.ManagedAzRoot) {
+		return false
+	}
+	for _, other := range r.Config.Names() {
+		if other != name && filepath.Clean(config.ExpandHome(r.Config.Identities[other].AzConfigDir)) == filepath.Clean(dir) {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *Remover) githubKey(id config.Identity) (int64, bool) {
 	if r.FindKey == nil || id.GHConfigDir == "" || id.SSHKey == "" {
 		return 0, false
@@ -162,6 +183,9 @@ func (r *Remover) kept(name string, p RemovePlan) []string {
 	}
 	if id.GHConfigDir != "" && !p.Logout {
 		kept = append(kept, "gh login in "+id.GHConfigDir)
+	}
+	if id.AzConfigDir != "" && !p.DeleteAzure {
+		kept = append(kept, "Azure login in "+id.AzConfigDir)
 	}
 	return kept
 }
@@ -198,6 +222,9 @@ func (p RemovePlan) Summary(c *config.Config) string {
 	}
 	if p.Logout {
 		fmt.Fprintf(&b, "log out of gh (%s) and delete %s\n", id.GHUser, id.GHConfigDir)
+	}
+	if p.DeleteAzure {
+		fmt.Fprintf(&b, "delete the Azure login (%s) in %s\n", id.AzUser, id.AzConfigDir)
 	}
 	for _, k := range p.Kept {
 		fmt.Fprintf(&b, "keep %s\n", k)
@@ -273,6 +300,14 @@ func (e *Executor) Remove(c *config.Config, p RemovePlan) []string {
 			err = fmt.Errorf("%s still exists", id.GHConfigDir)
 		}
 		try("logged out of gh ("+id.GHUser+")", err)
+	}
+	if p.DeleteAzure {
+		e.DeleteAzureLogin(id.AzConfigDir)
+		var err error
+		if fileExists(config.ExpandHome(id.AzConfigDir)) {
+			err = fmt.Errorf("%s still exists", id.AzConfigDir)
+		}
+		try("deleted the Azure login ("+id.AzUser+")", err)
 	}
 	return failed
 }

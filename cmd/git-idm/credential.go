@@ -175,7 +175,7 @@ func printRefusedAzureToken(w io.Writer, name string) {
 	if !ok || id.AzConfigDir == "" {
 		return
 	}
-	fmt.Fprintf(w, "git-idm: Azure DevOps refused the token of %s (%s). Check that this account can use the organization, or log in again: %s\n", name, id.AzUser, azLogin(id))
+	fmt.Fprintf(w, "git-idm: Azure DevOps refused the token of %s (%s). Check that this account can use the organization, or log in again: %s\n", name, id.AzUser, azLoginFix(name, id))
 }
 
 func newCredentialHintCmd() *cobra.Command {

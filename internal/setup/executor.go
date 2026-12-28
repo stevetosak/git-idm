@@ -22,6 +22,7 @@ import (
 
 type Tools struct {
 	GH        string
+	AZ        string
 	SSHKeygen string
 	SSH       string
 	Open      string
@@ -38,7 +39,7 @@ func FindTools() Tools {
 	if runtime.GOOS != "darwin" {
 		open = look("xdg-open")
 	}
-	return Tools{GH: gitgen.RealGH(), SSHKeygen: look("ssh-keygen"), SSH: look("ssh"), Open: open}
+	return Tools{GH: gitgen.RealGH(), AZ: gitgen.AZ.Real(), SSHKeygen: look("ssh-keygen"), SSH: look("ssh"), Open: open}
 }
 
 type Executor struct {
@@ -72,7 +73,10 @@ func (e *Executor) Check(p Plan) error {
 
 func (e *Executor) Run(p Plan) (config.Identity, *Report, error) {
 	r := &Report{}
-	id := config.Identity{Name: p.AuthorName, Email: p.Email, Color: p.Color}
+	id := config.Identity{Name: p.AuthorName, Email: p.Email, Color: p.Color, AzUser: p.AzUser}
+	if p.AzConfigDir != "" {
+		id.AzConfigDir = config.ContractHome(config.ExpandHome(p.AzConfigDir))
+	}
 	fail := func(what string, err error) (config.Identity, *Report, error) {
 		r.Failed = what
 		return id, r, fmt.Errorf("%s: %w", what, err)

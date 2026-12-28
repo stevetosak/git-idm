@@ -129,6 +129,7 @@ func runEditMenu(cmd *cobra.Command, c *config.Config, name string) error {
 		editor.Verify = ex.Account
 		editor.Logins = setup.ExistingLogins(c, importer.DefaultGHConfigDir())
 	}
+	editor.Azure = ex.AzureAccess(c, freeAzureName(ex))
 	edit, err := editor.Run(name)
 	if errors.Is(err, setup.ErrAborted) {
 		fmt.Fprintln(out, "nothing was changed")
@@ -146,12 +147,16 @@ func runEditMenu(cmd *cobra.Command, c *config.Config, name string) error {
 		if plan.NewLogin {
 			ex.Logout(plan.GHConfigDir, plan.GHUser)
 		}
+		if plan.NewAzLogin {
+			ex.DeleteAzureLogin(plan.AzConfigDir)
+		}
 		return err
 	}
 	if err := ex.Check(plan); err != nil {
 		return undo(err)
 	}
 	old := c.Identities[name]
+	firstAzure := plan.AzConfigDir != "" && !usesAzureAnywhere(c)
 	id, report, err := ex.Run(plan)
 	if err != nil {
 		printPartial(out, report)
@@ -173,9 +178,17 @@ func runEditMenu(cmd *cobra.Command, c *config.Config, name string) error {
 		return err
 	}
 	if old.GHConfigDir != "" && config.ExpandHome(old.GHConfigDir) != config.ExpandHome(id.GHConfigDir) &&
-		isManagedLogin(ex, old.GHConfigDir) && len(identitiesUsing(c, old.GHConfigDir)) == 0 {
+		isManagedLogin(ex, old.GHConfigDir) && len(identitiesUsing(c, ghTool.configDir, old.GHConfigDir)) == 0 {
 		ex.Logout(old.GHConfigDir, old.GHUser)
 		fmt.Fprintf(out, "  ✓ logged out of %s and deleted %s, no identity uses it now\n", old.GHUser, old.GHConfigDir)
+	}
+	if old.AzConfigDir != "" && config.ExpandHome(old.AzConfigDir) != config.ExpandHome(id.AzConfigDir) &&
+		ex.IsManagedAzureDir(old.AzConfigDir) && len(identitiesUsing(c, azTool.configDir, old.AzConfigDir)) == 0 {
+		ex.DeleteAzureLogin(old.AzConfigDir)
+		fmt.Fprintf(out, "  ✓ deleted the Azure login of %s in %s, no identity uses it now\n", old.AzUser, old.AzConfigDir)
+	}
+	if firstAzure {
+		printFirstAzureNote(out, c, name)
 	}
 	if plan.Upload {
 		testConnection(out, ex, id)
@@ -188,12 +201,16 @@ func runEditMenu(cmd *cobra.Command, c *config.Config, name string) error {
 }
 
 func freeLoginName(ex *setup.Executor, name string) string {
+	return freeDirName(ex.LoginDir, name)
+}
+
+func freeDirName(dirFor func(string) string, name string) string {
 	for i := 1; ; i++ {
 		candidate := name
 		if i > 1 {
 			candidate = fmt.Sprintf("%s-%d", name, i)
 		}
-		if _, err := os.Stat(ex.LoginDir(candidate)); os.IsNotExist(err) {
+		if _, err := os.Stat(dirFor(candidate)); os.IsNotExist(err) {
 			return candidate
 		}
 	}

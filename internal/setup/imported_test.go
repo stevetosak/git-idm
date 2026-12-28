@@ -21,7 +21,7 @@ func TestWizardImportFillsValues(t *testing.T) {
 	}}
 	e := transfer.Entry{ID: "oss", Name: "Jane OSS", Email: "jane@oss.example", Color: "red", Protocol: config.ProtocolHTTPS, GitHubUser: "jane-oss"}
 	w := Wizard{Prompt: f, Config: existing(), DefaultName: e.ID, Import: &e,
-		Logins: []GHLogin{{User: "other", Dir: "~/.config/gh-other"}, {User: "Jane-OSS", Dir: "~/.config/gh-oss"}},
+		Logins: []SavedLogin{{User: "other", Dir: "~/.config/gh-other"}, {User: "Jane-OSS", Dir: "~/.config/gh-oss"}},
 		Login:  func(string) (Account, string, error) { t.Fatal("must not log in"); return Account{}, "", nil },
 		Verify: func(dir string) (Account, error) { return Account{Login: "jane-oss"}, nil },
 	}

@@ -13,18 +13,24 @@ import (
 )
 
 func newLoginCmd() *cobra.Command {
-	return &cobra.Command{
+	var azure bool
+	cmd := &cobra.Command{
 		Use:   "login [identity]",
-		Short: "Log in to GitHub again when the gh token stops working",
-		Long: "Log in again in the browser when the gh token is invalid, revoked or cannot add SSH keys.\n" +
-			"The gh folder and its settings stay the same. With no identity, use the identity that is active here.",
-		Example: "  git-idm login personal",
+		Short: "Log in to GitHub or Azure, for the first time or again",
+		Long: "Log in in the browser when an identity has no login, or when its token does not work any more.\n" +
+			"The login folder and its settings stay the same. With no identity, use the identity that is active here.\n" +
+			"Without --azure, login uses GitHub, or Azure when the identity has only an Azure account.",
+		Example: "  git-idm login personal\n  git-idm login work --azure",
 		Args:    cobra.MaximumNArgs(1),
-		RunE:    runLogin,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runLogin(cmd, args, azure)
+		},
 	}
+	cmd.Flags().BoolVar(&azure, "azure", false, "log in to Azure, for Azure DevOps repos and az")
+	return cmd
 }
 
-func runLogin(cmd *cobra.Command, args []string) error {
+func runLogin(cmd *cobra.Command, args []string, azure bool) error {
 	c, res, err := current()
 	if err != nil {
 		return err
@@ -43,10 +49,14 @@ func runLogin(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	id := c.Identities[name]
+	if azure || (id.AzConfigDir != "" && id.GHConfigDir == "" && !cmd.Flags().Changed("azure")) {
+		return azureLogin(cmd, c, name, ex)
+	}
 	if ex.Tools.GH == "" {
 		return fmt.Errorf("gh is not installed (https://cli.github.com)")
 	}
-	if c.Identities[name].GHConfigDir == "" {
+	if id.GHConfigDir == "" {
 		return firstLogin(cmd, c, name, ex)
 	}
 	return relogin(cmd, c, name, ex)
@@ -55,7 +65,7 @@ func runLogin(cmd *cobra.Command, args []string) error {
 func relogin(cmd *cobra.Command, c *config.Config, name string, ex *setup.Executor) error {
 	out := cmd.OutOrStdout()
 	id := c.Identities[name]
-	shared := identitiesUsing(c, id.GHConfigDir)
+	shared := identitiesUsing(c, ghTool.configDir, id.GHConfigDir)
 	fmt.Fprintf(out, "Log in to GitHub again for %s (%s).\n", name, id.GHConfigDir)
 	if id.GHUser != "" {
 		fmt.Fprintf(out, "Use the account %s in the browser.\n", id.GHUser)
@@ -152,10 +162,10 @@ func firstLogin(cmd *cobra.Command, c *config.Config, name string, ex *setup.Exe
 	return nil
 }
 
-func identitiesUsing(c *config.Config, dir string) []string {
+func identitiesUsing(c *config.Config, dirOf func(config.Identity) string, dir string) []string {
 	var names []string
 	for _, n := range c.Names() {
-		if other := c.Identities[n].GHConfigDir; other != "" && config.ExpandHome(other) == config.ExpandHome(dir) {
+		if other := dirOf(c.Identities[n]); other != "" && config.ExpandHome(other) == config.ExpandHome(dir) {
 			names = append(names, n)
 		}
 	}
