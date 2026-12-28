@@ -28,7 +28,7 @@ func TestSSHWrapperWithGit(t *testing.T) {
 
 	identity := filepath.Join(home, "work.gitconfig")
 	id := config.Identity{Name: "W", Email: "w@x.example", SSHKey: "~/.ssh/id_work", GHUser: "w-gh", GHConfigDir: "~/gh"}
-	os.WriteFile(identity, []byte(RenderIdentity("work", id, bin, true)), 0o644)
+	os.WriteFile(identity, []byte(RenderIdentity("work", id, bin, Managed{GitHub: true})), 0o644)
 	global := filepath.Join(home, "global.gitconfig")
 	os.WriteFile(global, []byte("[include]\n\tpath = "+identity+"\n"), 0o644)
 	t.Setenv("GIT_CONFIG_GLOBAL", global)

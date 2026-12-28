@@ -11,6 +11,7 @@ import (
 var (
 	identityNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 	ghUserPattern       = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
+	azUserPattern       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._%+'#@-]{0,253}$`)
 	colors              = map[string]bool{"": true, "red": true, "green": true, "yellow": true, "blue": true, "magenta": true, "cyan": true, "white": true}
 )
 
@@ -65,6 +66,7 @@ func (id Identity) Validate() error {
 	fields := map[string]string{
 		"name": id.Name, "email": id.Email, "ssh_key": id.SSHKey,
 		"signing_key": id.SigningKey, "gh_user": id.GHUser, "gh_config_dir": id.GHConfigDir,
+		"az_user": id.AzUser, "az_config_dir": id.AzConfigDir,
 	}
 	for field, value := range fields {
 		if err := safeValue(value); err != nil {
@@ -79,6 +81,9 @@ func (id Identity) Validate() error {
 	}
 	if id.GHUser != "" && !ghUserPattern.MatchString(id.GHUser) {
 		return fmt.Errorf("gh_user %q is not a valid GitHub login", id.GHUser)
+	}
+	if id.AzUser != "" && !azUserPattern.MatchString(id.AzUser) {
+		return fmt.Errorf("az_user %q is not a valid Azure account", id.AzUser)
 	}
 	switch id.Protocol {
 	case "", ProtocolHTTPS, ProtocolSSH:

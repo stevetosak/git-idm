@@ -66,7 +66,7 @@ func Run(c *config.Config, a *gitgen.Applier, res resolve.Result, env Env) []Che
 
 	tokens := checkTokens(c, env.GHAccount)
 	for _, name := range c.Names() {
-		checks = append(checks, identityChecks(a, name, c.Identities[name], tokens, gitgen.UsesGH(c))...)
+		checks = append(checks, identityChecks(a, name, c.Identities[name], tokens, gitgen.ManagedBy(c))...)
 	}
 
 	for _, r := range c.Rules {
@@ -179,13 +179,13 @@ func ruleIdentity(c *config.Config, path string) string {
 	return ""
 }
 
-func identityChecks(a *gitgen.Applier, name string, id config.Identity, tokens map[string]tokenResult, strict bool) []Check {
+func identityChecks(a *gitgen.Applier, name string, id config.Identity, tokens map[string]tokenResult, managed gitgen.Managed) []Check {
 	var checks []Check
 	add := func(level Level, fix, format string, args ...any) {
 		checks = append(checks, Check{Level: level, Text: name + ": " + fmt.Sprintf(format, args...), Fix: fix})
 	}
 	protocol, protoErr := os.ReadFile(a.ProtocolFile(name))
-	if data, err := os.ReadFile(a.IdentityFile(name)); err != nil || string(data) != gitgen.RenderIdentity(name, id, a.Bin, strict) || protoErr != nil || string(protocol) != gitgen.RenderProtocol(id) {
+	if data, err := os.ReadFile(a.IdentityFile(name)); err != nil || string(data) != gitgen.RenderIdentity(name, id, a.Bin, managed) || protoErr != nil || string(protocol) != gitgen.RenderProtocol(id) {
 		add(Warn, "git-idm apply", "generated git config is missing or out of date")
 	}
 	if id.SSHKey != "" {

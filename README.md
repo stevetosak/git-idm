@@ -77,6 +77,17 @@ Run `git-idm <command> --help` for flags and examples.
 - **gh:** each identity has its own `GH_CONFIG_DIR` in `~/.config/git-idm/gh/`, and the default gh folder (`~/.config/gh`) stays logged out, so a gh that skips git-idm cannot act as anyone. `git-idm migrate` moves old logins there and checks each one with GitHub first. The shell hook sets it when you change folders, so `gh` uses the correct account. Programs that do not run the hook (scripts, editors, AI agents) get the same account through a `gh` shim in `~/.local/bin`, which `apply` installs. In a folder with an identity, the shim refuses every gh command (except `auth`, `config`, `help` and `version`) when gh is logged in to another account, when the identity has no gh login, or when `GH_TOKEN` or `GITHUB_TOKEN` is set. Skip the check once with `GIT_IDM_GH_CHECK=0`.
 - **Guard:** with `guard block`, a global pre-commit hook compares the commit author and committer with the identity of the folder. A global pre-push hook checks every commit that no remote has yet, and stops pushes that skip the git-idm account checks (a token in the remote URL, `GIT_SSH_COMMAND`, or a credential helper or `core.sshCommand` given with `-c`). When you want to push commits with another identity on purpose, run `git-idm accept` after the blocked push. It accepts only those commits, and the account checks still run. Your repo hooks still run after it.
 
+## Azure DevOps
+
+An identity can also have an Azure account. git then gets a token only from the `az` login of the folder's identity, and git stops when that login is another account. This needs the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
+
+```sh
+AZURE_CONFIG_DIR=~/.config/git-idm/az/work az login --allow-no-subscriptions
+git-idm edit work --az-user you@company.com --az-config-dir ~/.config/git-idm/az/work
+```
+
+When one identity has an Azure account, git stops on Azure remotes in the folders of identities that have none. Use HTTPS remotes: Azure does not tell which account an SSH key belongs to, so git-idm refuses SSH pushes to it. The `az` command itself does not follow the folder yet.
+
 ## AI agents
 
 Agents use the identity of the folder like you do: git reads the `includeIf` rules and gh runs through the shim. A `git-idm use` reaches an agent only when you start the agent from that shell, and `git-idm` then shows "override".

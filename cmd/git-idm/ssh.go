@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
+	"github.com/stevetosak/git-idm/internal/gitgen"
 )
 
 const sshAccountTTL = 24 * time.Hour
@@ -96,7 +98,11 @@ func sshArgs(name string, args []string, ssh string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ssh cannot read its config (%v), so the push stops here", err)
 	}
-	if !githubSSHHosts[strings.ToLower(resolved["hostname"])] {
+	managed := gitgen.ManagedBy(c)
+	if managed.Azure && azauth.IsSSHHost(resolved["hostname"]) {
+		return nil, refuseAzureSSH(args[len(args)-1])
+	}
+	if !managed.GitHub || !githubSSHHosts[strings.ToLower(resolved["hostname"])] {
 		return argv, nil
 	}
 	if err := checkSSHAccount(ssh, name, id, base, args[:len(args)-2], args[len(args)-2], resolved); err != nil {
@@ -107,6 +113,16 @@ func sshArgs(name string, args []string, ssh string) ([]string, error) {
 
 func isPush(args []string) bool {
 	return len(args) > 0 && strings.Contains(args[len(args)-1], "git-receive-pack")
+}
+
+func refuseAzureSSH(remoteCommand string) error {
+	target := "<https URL of the repo>"
+	if _, path, ok := strings.Cut(remoteCommand, " "); ok {
+		if url := azauth.HTTPSRemote(strings.Trim(path, "'")); url != "" {
+			target = url
+		}
+	}
+	return fmt.Errorf("Azure DevOps does not tell which account an SSH key belongs to, so the push stops here\n  fix: git remote set-url <remote> %s", target)
 }
 
 func checkSSHAccount(ssh, name string, id config.Identity, base, opts []string, dest string, resolved map[string]string) error {

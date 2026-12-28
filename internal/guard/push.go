@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
 	"github.com/stevetosak/git-idm/internal/gitgen"
 	"github.com/stevetosak/git-idm/internal/importer"
@@ -48,7 +49,7 @@ type Push struct {
 	Allowed  string
 	Accepted map[string]bool
 	Bin      string
-	Strict   bool
+	Managed  gitgen.Managed
 	Getenv   func(string) string
 }
 
@@ -71,7 +72,7 @@ func ParsePushInput(r io.Reader) ([]RefUpdate, error) {
 
 func CheckPush(p Push, updates []RefUpdate) ([]Problem, error) {
 	var problems []Problem
-	if p.Strict {
+	if p.Managed.Any() {
 		transport, err := transportProblems(p)
 		if err != nil {
 			return nil, err
@@ -95,10 +96,11 @@ func isSSHRemote(remote string) bool {
 func transportProblems(p Push) ([]Problem, error) {
 	var problems []Problem
 	add := func(text, fix string) { problems = append(problems, Problem{Text: text, Fix: fix}) }
+	azure := isAzureRemote(p.URL)
 	if u, err := url.Parse(p.URL); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.User != nil {
 		if _, hasPassword := u.User.Password(); hasPassword {
 			add("the remote URL has a password or token in it, so git would push with that and not with "+p.Name, "git remote set-url <remote> "+redact(u))
-		} else if !strings.EqualFold(u.User.Username(), p.Identity.GHUser) {
+		} else if p.Managed.GitHub && !azure && !strings.EqualFold(u.User.Username(), p.Identity.GHUser) {
 			add(fmt.Sprintf("the remote URL names the user %s, but %s uses %s", u.User.Username(), p.Name, p.Identity.GHUser), "git remote set-url <remote> "+redact(u))
 		}
 	}
@@ -113,7 +115,12 @@ func transportProblems(p Push) ([]Problem, error) {
 	if err != nil {
 		return nil, err
 	}
-	helpers := []string(nil)
+	account, managed, applies := "GitHub", p.Managed.GitHub, appliesToGitHub
+	if azure {
+		account, managed, applies = "Azure", p.Managed.Azure, appliesToAzure
+	}
+	var helpers []string
+	commandHelpers := false
 	for _, e := range entries {
 		switch {
 		case strings.HasPrefix(e.key, "http.") && strings.Contains(strings.ToLower(e.value), "authorization"):
@@ -123,7 +130,8 @@ func transportProblems(p Push) ([]Problem, error) {
 			if e.value != gitgen.SSHWrapper(p.Bin, p.Name, p.Identity) {
 				add("core.sshCommand is set for this git command only, so git skips the git-idm SSH account check", "run git without -c core.sshCommand=...")
 			}
-		case strings.HasPrefix(e.key, "credential.") && appliesToGitHub(e.key):
+		case managed && strings.HasPrefix(e.key, "credential.") && applies(e.key):
+			commandHelpers = true
 			if e.value == "" {
 				helpers = nil
 				continue
@@ -131,17 +139,13 @@ func transportProblems(p Push) ([]Problem, error) {
 			helpers = append(helpers, e.value)
 		}
 	}
-	commandHelpers := false
-	for _, e := range entries {
-		commandHelpers = commandHelpers || (e.scope == "command" && strings.HasPrefix(e.key, "credential.") && appliesToGitHub(e.key))
-	}
 	if commandHelpers {
 		if len(helpers) == 0 {
 			add("a credential helper set for this git command only removes the git-idm helper", "run git without -c credential.helper=...")
 		}
 		for _, h := range helpers {
-			if h != gitgen.CredentialHelper(p.Bin, p.Name) && !p.verifiedGHHelper(h) {
-				add("a credential helper set for this git command only can give another GitHub account", "run git without -c credential.helper=...")
+			if h != gitgen.CredentialHelper(p.Bin, p.Name) && (azure || !p.verifiedGHHelper(h)) {
+				add("a credential helper set for this git command only can give another "+account+" account", "run git without -c credential.helper=...")
 				break
 			}
 		}
@@ -168,8 +172,20 @@ func appliesToGitHub(key string) bool {
 	if key == "credential.helper" {
 		return true
 	}
-	middle := strings.TrimSuffix(strings.TrimPrefix(key, "credential."), ".helper")
-	return strings.Contains(strings.ToLower(middle), "github.com")
+	return strings.Contains(strings.ToLower(credentialURL(key)), "github.com")
+}
+
+func appliesToAzure(key string) bool {
+	return key == "credential.helper" || azauth.CredentialKeyApplies(credentialURL(key))
+}
+
+func credentialURL(key string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(key, "credential."), ".helper")
+}
+
+func isAzureRemote(remote string) bool {
+	u, err := url.Parse(remote)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && azauth.IsHost(u.Hostname())
 }
 
 func redact(u *url.URL) string {

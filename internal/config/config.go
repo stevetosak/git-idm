@@ -25,6 +25,8 @@ type Identity struct {
 	SigningKey  string   `toml:"signing_key,omitempty"`
 	GHUser      string   `toml:"gh_user,omitempty"`
 	GHConfigDir string   `toml:"gh_config_dir,omitempty"`
+	AzUser      string   `toml:"az_user,omitempty"`
+	AzConfigDir string   `toml:"az_config_dir,omitempty"`
 	Protocol    Protocol `toml:"protocol,omitempty"`
 	Color       string   `toml:"color,omitempty"`
 }

@@ -168,7 +168,7 @@ func TestPushTransport(t *testing.T) {
 					t.Setenv("GIT_CONFIG_VALUE_"+strconv.Itoa(i), kv[1])
 				}
 			}
-			p := Push{Dir: repo, URL: tc.url, Name: "work", Identity: id, Bin: bin, Strict: true, Getenv: os.Getenv}
+			p := Push{Dir: repo, URL: tc.url, Name: "work", Identity: id, Bin: bin, Managed: gitgen.Managed{GitHub: true}, Getenv: os.Getenv}
 			problems, err := CheckPush(p, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -183,6 +183,65 @@ func TestPushTransport(t *testing.T) {
 			for _, pr := range problems {
 				if strings.Contains(pr.Fix, "ghp_secret") {
 					t.Fatalf("the token must not be printed in the fix: %q", pr.Fix)
+				}
+			}
+		})
+	}
+}
+
+func TestPushTransportAzure(t *testing.T) {
+	_, repo := pushRepo(t)
+	bin := "/opt/git-idm"
+	both, azureOnly, githubOnly := gitgen.Managed{GitHub: true, Azure: true}, gitgen.Managed{Azure: true}, gitgen.Managed{GitHub: true}
+	azureURL := "https://contoso@dev.azure.com/contoso/p/_git/r"
+	own := gitgen.CredentialHelper(bin, "work")
+	cases := []struct {
+		name    string
+		url     string
+		managed gitgen.Managed
+		env     map[string]string
+		config  [][2]string
+		want    string
+	}{
+		{name: "clone url with the organization", url: azureURL, managed: both},
+		{name: "clone url, only GitHub managed", url: azureURL, managed: githubOnly},
+		{name: "old host", url: "https://contoso@contoso.visualstudio.com/p/_git/r", managed: both},
+		{name: "token in url", url: "https://contoso:secret@dev.azure.com/contoso/p/_git/r", managed: azureOnly, want: "password or token in it"},
+		{name: "lookalike host", url: "https://contoso@dev.azure.com.evil.example/p/_git/r", managed: both, want: "names the user contoso"},
+		{name: "extra header", url: azureURL, managed: azureOnly, config: [][2]string{{"http.extraHeader", "Authorization: bearer x"}}, want: "sends its own Authorization header"},
+		{name: "command line helper", url: azureURL, managed: azureOnly, config: [][2]string{{"credential.helper", "store"}}, want: "can give another Azure account"},
+		{name: "command line helper for Azure", url: azureURL, managed: both, config: [][2]string{{"credential.https://dev.azure.com.helper", "store"}}, want: "can give another Azure account"},
+		{name: "command line reset", url: azureURL, managed: both, config: [][2]string{{"credential.https://dev.azure.com.helper", ""}}, want: "removes the git-idm helper"},
+		{name: "use override helper", url: azureURL, managed: both, config: [][2]string{{"credential.https://dev.azure.com.helper", ""}, {"credential.https://dev.azure.com.helper", own}}},
+		{name: "gh helper on Azure", url: azureURL, managed: both, config: [][2]string{{"credential.https://dev.azure.com.helper", "!gh auth git-credential"}}, want: "can give another Azure account"},
+		{name: "Azure override does not hide a GitHub helper", url: "https://github.com/o/r.git", managed: both,
+			config: [][2]string{{"credential.https://github.com.helper", "store"}, {"credential.https://dev.azure.com.helper", ""}, {"credential.https://dev.azure.com.helper", own}}, want: "can give another GitHub account"},
+		{name: "GIT_SSH_COMMAND, only Azure managed", url: "git@ssh.dev.azure.com:v3/contoso/p/r", managed: azureOnly, env: map[string]string{"GIT_SSH_COMMAND": "ssh"}, want: "GIT_SSH_COMMAND is set"},
+		{name: "command line sshCommand, only Azure managed", url: "git@ssh.dev.azure.com:v3/contoso/p/r", managed: azureOnly, config: [][2]string{{"core.sshCommand", "ssh"}}, want: "core.sshCommand is set for this git command only"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			if len(tc.config) > 0 {
+				t.Setenv("GIT_CONFIG_COUNT", strconv.Itoa(len(tc.config)))
+				for i, kv := range tc.config {
+					t.Setenv("GIT_CONFIG_KEY_"+strconv.Itoa(i), kv[0])
+					t.Setenv("GIT_CONFIG_VALUE_"+strconv.Itoa(i), kv[1])
+				}
+			}
+			problems, err := CheckPush(Push{Dir: repo, URL: tc.url, Name: "work", Identity: work(), Bin: bin, Managed: tc.managed, Getenv: os.Getenv}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := texts(problems)
+			if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
+				t.Fatalf("want %q, got %q", tc.want, got)
+			}
+			for _, pr := range problems {
+				if strings.Contains(pr.Text+pr.Fix, "secret") {
+					t.Fatalf("the token must not be printed: %+v", pr)
 				}
 			}
 		})

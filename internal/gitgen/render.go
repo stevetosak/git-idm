@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/stevetosak/git-idm/internal/azauth"
 	"github.com/stevetosak/git-idm/internal/config"
 )
 
@@ -29,7 +30,29 @@ func (e Entry) Name() string {
 	return e.Section + "." + e.Subsection + "." + e.Key
 }
 
-func IdentityEntries(name string, id config.Identity, bin string, strict bool) []Entry {
+type Managed struct {
+	GitHub bool
+	Azure  bool
+}
+
+func ManagedBy(c *config.Config) Managed {
+	return Managed{GitHub: UsesGH(c), Azure: UsesAzure(c)}
+}
+
+func (m Managed) Any() bool {
+	return m.GitHub || m.Azure
+}
+
+func UsesAzure(c *config.Config) bool {
+	for _, id := range c.Identities {
+		if id.AzConfigDir != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func IdentityEntries(name string, id config.Identity, bin string, managed Managed) []Entry {
 	entries := []Entry{
 		{Section: "user", Key: "name", Value: id.Name},
 		{Section: "user", Key: "email", Value: id.Email},
@@ -47,7 +70,7 @@ func IdentityEntries(name string, id config.Identity, bin string, strict bool) [
 		)
 	}
 	switch {
-	case bin != "" && strict:
+	case bin != "" && managed.Any():
 		entries = append(entries,
 			Entry{Section: "core", Key: "sshCommand", Value: SSHWrapper(bin, name, id)},
 			Entry{Section: "ssh", Key: "variant", Value: "ssh"},
@@ -58,11 +81,8 @@ func IdentityEntries(name string, id config.Identity, bin string, strict bool) [
 		entries = append(entries, Entry{Section: "core", Key: "sshCommand", Value: "ssh"})
 	}
 	switch {
-	case bin != "" && (id.GHConfigDir != "" || strict):
-		entries = append(entries,
-			Entry{Section: "credential", Subsection: "https://github.com", Key: "helper", Value: ""},
-			Entry{Section: "credential", Subsection: "https://github.com", Key: "helper", Value: CredentialHelper(bin, name)},
-		)
+	case bin != "" && (id.GHConfigDir != "" || managed.GitHub):
+		entries = append(entries, helperEntries("https://github.com", bin, name)...)
 	case id.GHConfigDir != "":
 		entries = append(entries,
 			Entry{Section: "credential", Subsection: "https://github.com", Key: "helper", Value: ""},
@@ -70,7 +90,19 @@ func IdentityEntries(name string, id config.Identity, bin string, strict bool) [
 				Value: "!GH_CONFIG_DIR=" + ShellQuote(config.ExpandHome(id.GHConfigDir)) + " " + ShellQuote(ghPath()) + " auth git-credential"},
 		)
 	}
+	if bin != "" && (id.AzConfigDir != "" || managed.Azure) {
+		for _, url := range azauth.CredentialURLs {
+			entries = append(entries, helperEntries(url, bin, name)...)
+		}
+	}
 	return entries
+}
+
+func helperEntries(url, bin, name string) []Entry {
+	return []Entry{
+		{Section: "credential", Subsection: url, Key: "helper", Value: ""},
+		{Section: "credential", Subsection: url, Key: "helper", Value: CredentialHelper(bin, name)},
+	}
 }
 
 func CredentialHelper(bin, name string) string {
@@ -110,8 +142,8 @@ func SSHWrapper(bin, name string, id config.Identity) string {
 		`exec ` + fallback + ` "$@"; }; f`
 }
 
-func RenderIdentity(name string, id config.Identity, bin string, strict bool) string {
-	return renderEntries(IdentityEntries(name, id, bin, strict))
+func RenderIdentity(name string, id config.Identity, bin string, managed Managed) string {
+	return renderEntries(IdentityEntries(name, id, bin, managed))
 }
 
 func renderEntries(entries []Entry) string {
@@ -146,6 +178,15 @@ func RenderBlock(c *config.Config, identityFile, protocolFile func(name string) 
 			b.WriteString("[credential \"https://github.com\"]\n")
 			kv(&b, "helper", "")
 			kv(&b, "helper", CredentialHelper(bin, ""))
+		}
+		if bin != "" && UsesAzure(c) {
+			for _, url := range azauth.CredentialURLs {
+				b.WriteString("[credential " + gitQuote(url) + "]\n")
+				kv(&b, "helper", "")
+				kv(&b, "helper", CredentialHelper(bin, ""))
+			}
+		}
+		if bin != "" && ManagedBy(c).Any() {
 			b.WriteString("[core]\n")
 			kv(&b, "sshCommand", SSHWrapper(bin, "", config.Identity{}))
 			b.WriteString("[ssh]\n")

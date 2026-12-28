@@ -62,7 +62,7 @@ func Use(sh Shell, c *config.Config, name string, res resolve.Result) (string, e
 	var b strings.Builder
 	b.WriteString(clearOverride(sh))
 	bin, _ := gitgen.Executable()
-	entries := append(gitgen.IdentityEntries(name, id, bin, gitgen.UsesGH(c)), gitgen.ProtocolEntries(id)...)
+	entries := append(gitgen.IdentityEntries(name, id, bin, gitgen.ManagedBy(c)), gitgen.ProtocolEntries(id)...)
 	for i, e := range entries {
 		export(sh, &b, fmt.Sprintf("GIT_CONFIG_KEY_%d", i), e.Name())
 		export(sh, &b, fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), e.Value)

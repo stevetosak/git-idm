@@ -60,7 +60,7 @@ func runCheckPush(in io.Reader, w io.Writer, url string) error {
 	accepted, _ := guard.AcceptedCommits(dir)
 	problems, err := guard.CheckPush(guard.Push{
 		Dir: dir, URL: url, Name: res.Identity, Identity: id, Allowed: guard.Allowed(dir), Accepted: accepted,
-		Bin: bin, Strict: gitgen.UsesGH(c), Getenv: os.Getenv,
+		Bin: bin, Managed: gitgen.ManagedBy(c), Getenv: os.Getenv,
 	}, updates)
 	if err != nil {
 		if c.Guard == config.GuardBlock {
